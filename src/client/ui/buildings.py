@@ -210,7 +210,7 @@ class LaboratoryInterface(BuildingInterface, name_id="laboratory"):
         )
         if self.contribute_node is not None:
             contr_h = cont.w * constants.UI_INVENTORY_TEXT_H_MULT
-            contr_tex, contr_rect = god.assets.font.get_texture_and_rect(
+            contr_tex, contr_rect = god.font.get_texture_and_rect(
                 f"Contributing Research: {self.contribute_node.display_name}",
                 "white",
                 contr_h,
@@ -264,7 +264,7 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
         card_w = available_w / constants.UI_RESEARCH_CARDS_PER_ROW
         card_h = card_w * constants.UI_RESEARCH_CARD_H_MULT
         if len(self.available_nodes) <= 0:
-            text_tex, text_rect = god.assets.font.get_texture_and_rect(
+            text_tex, text_rect = god.font.get_texture_and_rect(
                 "No research nodes are available.",
                 "white",
                 card_w * constants.UI_RESEARCH_NAME_H_MULT,
@@ -313,14 +313,14 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
                 god.ui.overlay_menu_func = None
             if self.delete_btn.clicked(event):
                 god.ui.overlay_menu_func = None
-                god.client.conn.mail(
+                god.client.mail(
                     constants.MAIL_BUILDING_CONFIG,
                     building_id=self.building_data.id,
                     active_node_uid=None,
                 )
             for node, rect in self.available_nodes_rects.items():
                 if rect.collidepoint(event.pos):
-                    god.client.conn.mail(
+                    god.client.mail(
                         constants.MAIL_BUILDING_CONFIG,
                         building_id=self.building_data.id,
                         active_node_uid=node.uid,
@@ -428,27 +428,27 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
         to_draw = []
         info_h = cont.w * constants.UI_INVENTORY_TEXT_H_MULT
         title_h = cont.w * constants.UI_INVENTORY_TITLE_H_MULT
-        tex, rect = god.assets.font.get_texture_and_rect(
+        tex, rect = god.font.get_texture_and_rect(
             "Chip Processors:", "white", title_h
         )
         total_h += rect.h
         to_draw.append((tex, rect, b * 2, 0))
         if self.labs is None:
-            tex, rect = god.assets.font.get_texture_and_rect(
+            tex, rect = god.font.get_texture_and_rect(
                 "None nearby", constants.RED_BAD, info_h
             )
             total_h += rect.h
             to_draw.append((tex, rect, 0, 0))
         else:
             if self.labs["employed"] > 0:
-                tex, rect = god.assets.font.get_texture_and_rect(
+                tex, rect = god.font.get_texture_and_rect(
                     f"> {self.labs['employed']} employed", constants.GREEN_GOOD, info_h
                 )
                 total_h += rect.h
                 to_draw.append((tex, rect, 0, 0))
             else:
                 if self.labs["available"] > 0:
-                    tex, rect = god.assets.font.get_texture_and_rect(
+                    tex, rect = god.font.get_texture_and_rect(
                         f"> {self.labs['available']} available",
                         constants.GREEN_GOOD,
                         info_h,
@@ -456,7 +456,7 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
                     total_h += rect.h
                     to_draw.append((tex, rect, 0, 0))
                 if self.labs["busy"] > 0:
-                    tex, rect = god.assets.font.get_texture_and_rect(
+                    tex, rect = god.font.get_texture_and_rect(
                         f"> {self.labs['busy']} busy",
                         constants.YELLOW_WARNING,
                         info_h,
@@ -464,14 +464,14 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
                     total_h += rect.h
                     to_draw.append((tex, rect, 0, 0))
                 if self.labs["missing"] > 0:
-                    tex, rect = god.assets.font.get_texture_and_rect(
+                    tex, rect = god.font.get_texture_and_rect(
                         f"> {self.labs['missing']} missing requirements",
                         constants.RED_BAD,
                         info_h,
                     )
                     total_h += rect.h
                     to_draw.append((tex, rect, 0, 0))
-            tex, rect = god.assets.font.get_texture_and_rect(
+            tex, rect = god.font.get_texture_and_rect(
                 f"{self.labs['nearby']} nearby", "white", info_h
             )
             total_h += rect.h
@@ -484,7 +484,7 @@ class ComputerInterface(BuildingInterface, name_id="computer"):
 
     def render_remote_controller_error(self, cont: pygame.Rect, b):
         err_h = cont.w * constants.UI_INVENTORY_TEXT_H_MULT
-        err_tex, err_rect = god.assets.font.get_texture_and_rect(
+        err_tex, err_rect = god.font.get_texture_and_rect(
             "One remote controller is required.",
             constants.RED_BAD,
             err_h,

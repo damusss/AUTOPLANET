@@ -7,14 +7,15 @@ from src import constants
 from src.client import god
 from src.object_data import ItemOD, BuildingOD
 from src.client.ui import buildings
+from src.client.ui.chat import ChatUI
 from src.client.ui.panel import render_panel_bg, render_panel_outline
 from src.client.ui.raycast_info import RaycastInfoUI
 from src.client.ui.inventory import FloatingSlot
-from src.client.world.chunk import BuildingDataHolder
 from src.client.ui.crafting import CraftingInterface
 from src.client.ui.building import BuildingInterface
 from src.client.ui.research import ResearchInterface
 from src.client.ui.inventory import InventoryInterface
+from src.client.world.chunk import BuildingDataHolder
 
 if constants.NEW_RENDER:
     from pygame._render import Texture
@@ -51,7 +52,8 @@ class ScreenUI:
         self.raycast_info = RaycastInfoUI()
         self.inventory = InventoryInterface()
         self.research = ResearchInterface()
-        self.crafting_interface = CraftingInterface()
+        self.crafting = CraftingInterface()
+        self.chat = ChatUI()
         self.cursor = constants.CURSOR_IDLE_WORLD
         self.hotbar_rect = pygame.Rect()
         self.overlay_menu_func: (
@@ -114,7 +116,7 @@ class ScreenUI:
                 self.inventory.floating_slot = FloatingSlot(
                     slot_to_concentrate, slot_to_concentrate.amount
                 )
-                god.client.conn.mail(
+                god.client.mail(
                     constants.MAIL_INVENTORY_ACTION,
                     action=constants.INVENTORY_ACTION_CONCENTRATE,
                     source={"cont": slot_to_concentrate.cont, "slot": None},
@@ -136,7 +138,7 @@ class ScreenUI:
     def drop_floating_slot(self, whole_stack=False):
         if self.inventory.floating_slot.source_slot is None:
             return
-        god.client.conn.mail(
+        god.client.mail(
             constants.MAIL_INVENTORY_ACTION,
             action=constants.INVENTORY_ACTION_DROP,
             source={
@@ -172,7 +174,7 @@ class ScreenUI:
     def toggle_inventory(self, manual=False):
         if not self.inventory_open:
             self.close_any_menu()
-            self.open_interface = self.crafting_interface
+            self.open_interface = self.crafting
             god.player.set_building_preview(None)
             god.player.set_edit_trajectory(None)
         else:
@@ -270,14 +272,14 @@ class ScreenUI:
         )
         god.assets.energy_tex.draw(None, circle.inflate(-4, -4))
 
-        pos_tex, pos_rect = god.assets.font.get_texture_and_rect(
+        pos_tex, pos_rect = god.font.get_texture_and_rect(
             f"X: {int(god.player.pos.x)} Y: {-int(god.player.pos.y)}",
             constants.UI_INFO_DESCR_COL,
             bar_h,
         )
         pos_rect = pos_rect.move_to(topleft=(self.b * 2, box.bottom + self.b))
         pos_tex.draw(None, pos_rect)
-        fps_tex, fps_rect = god.assets.font.get_texture_and_rect(
+        fps_tex, fps_rect = god.font.get_texture_and_rect(
             f"FPS: {round(god.world.fps)}", constants.UI_INFO_DESCR_COL, bar_h
         )
         fps_rect = fps_rect.move_to(topleft=(self.b * 2, pos_rect.bottom + self.b))
@@ -342,12 +344,12 @@ class ScreenUI:
             tex.draw(None, rect)
             tex.alpha = constants.OPAQUE
             tex.color = "white"
-            god.assets.font.font.outline = 1
-            key_tex_o, key_rect_o = god.assets.font.get_texture_and_rect(
+            god.font.font.outline = 1
+            key_tex_o, key_rect_o = god.font.get_texture_and_rect(
                 f"F{key_num}", "black", size / 1.3
             )
-            god.assets.font.font.outline = 0
-            key_tex, key_rect = god.assets.font.get_texture_and_rect(
+            god.font.font.outline = 0
+            key_tex, key_rect = god.font.get_texture_and_rect(
                 f"F{key_num}", "white", size / 1.3
             )
             key_tex_o.draw(None, key_rect_o.move_to(center=rect.center))
@@ -356,7 +358,7 @@ class ScreenUI:
 
     def render_drag_enabled(self):
         text_h = god.windowing.width * constants.UI_DRAG_ENABLED_TEXT_H
-        drag_tex, drag_rect = god.assets.font.get_texture_and_rect(
+        drag_tex, drag_rect = god.font.get_texture_and_rect(
             "Drag enabled", constants.UI_INFO_DESCR_COL, text_h
         )
         drag_rect = drag_rect.move_to(
@@ -365,13 +367,13 @@ class ScreenUI:
                 god.user_input.mouse_screen.y - constants.UI_CURSOR_OFFSET * 2,
             )
         )
-        god.assets.font.font.outline = 1
-        drag_tex_outline, drag_rect_outline = god.assets.font.get_texture_and_rect(
+        god.font.font.outline = 1
+        drag_tex_outline, drag_rect_outline = god.font.get_texture_and_rect(
             "Drag enabled",
             "black",
             text_h,
         )
-        god.assets.font.font.outline = 0
+        god.font.font.outline = 0
         drag_tex_outline.draw(None, drag_rect_outline.move_to(center=drag_rect.center))
         drag_tex.draw(None, drag_rect)
 
@@ -384,7 +386,7 @@ class ScreenUI:
             else "Put Into"
         )
         text = f"Edit: Bot {god.player.edit_trajectory_kind.title()} ({extra})"
-        kind_tex, kind_rect = god.assets.font.get_texture_and_rect(
+        kind_tex, kind_rect = god.font.get_texture_and_rect(
             text,
             constants.GREEN_GOOD
             if god.rendering.edit_trajectory_hover_available
@@ -397,22 +399,22 @@ class ScreenUI:
         error_tex = error_tex_outline = kind_tex
         if error:
             error_text = f"Trajectory is {god.rendering.edit_trajectory_too_far_units} units too long"
-            error_tex, error_rect = god.assets.font.get_texture_and_rect(
+            error_tex, error_rect = god.font.get_texture_and_rect(
                 error_text, constants.TRAJECTORY_ERROR_COLOR, text_h
             )
-        god.assets.font.font.outline = 1
-        kind_tex_outline, kind_rect_outline = god.assets.font.get_texture_and_rect(
+        god.font.font.outline = 1
+        kind_tex_outline, kind_rect_outline = god.font.get_texture_and_rect(
             text,
             "black",
             text_h,
         )
         if error:
             error_tex_outline, error_rect_outline = (
-                god.assets.font.get_texture_and_rect(error_text, "black", text_h)
+                god.font.get_texture_and_rect(error_text, "black", text_h)
             )
-        god.assets.font.font.outline = 0
+        god.font.font.outline = 0
         other = shared.other_kind(god.player.edit_trajectory_kind)
-        help_tex, help_rect = god.assets.font.get_texture_and_rect(
+        help_tex, help_rect = god.font.get_texture_and_rect(
             f"Middle click to edit {other}\nRight click endpoint to select it\nRight click bot to remove trajectory",
             constants.UI_INFO_DESCR_COL,
             text_h,
@@ -535,9 +537,10 @@ class ScreenUI:
         crafting_slot = False
         self.cursor = constants.CURSOR_IDLE_WORLD
         self.b = god.windowing.width * (constants.UI_BORDER_PERCENT / 100)
+
         if god.player.edit_trajectory_bot is not None:
             self.render_edit_trajectory()
-        elif god.user_input.drag_enabled:
+        elif god.world_input.drag_enabled:
             self.render_drag_enabled()
         right = self.render_stats()
         self.render_debug_indicators(right)
@@ -545,6 +548,8 @@ class ScreenUI:
         hotbar_hovered_slot = self.render_hotbar()
         if hotbar_hovered_slot:
             hovering_slot = hotbar_hovered_slot
+        self.chat.render(self.b)
+
         prev_ray = self.ui_raycast
         self.ui_raycast = None
         cont = pygame.Rect()
@@ -578,7 +583,7 @@ class ScreenUI:
             cont, hovering_slot = self.research.render(self.b)
             if (
                 cont.collidepoint(god.user_input.mouse_screen)
-                or god.user_input.research_dragging
+                or god.world_input.research_dragging
             ):
                 self.ui_raycast = constants.UI_RAYCAST_EMPTY
                 self.cursor = constants.CURSOR_HOVER
@@ -605,7 +610,7 @@ class ScreenUI:
         if (
             self.ui_raycast != prev_ray
             and not cont.collidepoint(god.user_input.mouse_screen)
-            and not god.user_input.research_dragging
+            and not god.world_input.research_dragging
         ):
             pygame.event.post(
                 pygame.Event(

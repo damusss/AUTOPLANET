@@ -110,10 +110,13 @@ class Inventory(CommonInventory):
         self.dirty = True
         self.slots = [
             shared.Slot(None, 0, None, i)
-            for i in range(constants.INVENTORY_COLS * constants.INVENTORY_ROWS + 1)
+            for i in range(constants.INVENTORY_SLOT_COUNT)
         ]
         self.slots[constants.INVENTORY_HAND_I].set(
             ItemOD.objects.pickaxe, 1, [constants.INVENTORY_FILTER_CATEGORY, ["tools"]]
+        )
+        self.slots[constants.INVENTORY_PET_I].set(
+            None, 0, [constants.INVENTORY_FILTER_CATEGORY, ["pets"]]
         )
         # temp testing
         self.add(ItemOD.objects.crafter, 5)
@@ -138,6 +141,8 @@ class Inventory(CommonInventory):
         self.add(ItemOD.objects.mold_harvester, 5)
         self.add(ItemOD.objects.mold_miner, 5)
         self.add(ItemOD.objects.dev_energy_generator, 10)
+        self.add(ItemOD.objects.pet_lamp, 1)
+        self.add(ItemOD.objects.pet_collector, 1)
 
     def set_dirty(self):
         self.dirty = True

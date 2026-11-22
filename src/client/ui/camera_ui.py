@@ -5,7 +5,7 @@ import pygame
 from src import shared
 from src import constants
 from src.client import god
-from src.object_data import BuildingOD, ItemOD
+from src.object_data import BuildingOD, ItemOD, DummyOD
 from src.client.ui.panel import render_panel_bg
 
 if constants.NEW_RENDER:
@@ -24,7 +24,7 @@ class CameraUI:
             and god.player.building_preview is None
             and god.ui.can_interact_world()
             and god.player.break_start_time is not None
-            and not isinstance(god.player.raycast.object_data, ItemOD)
+            and not isinstance(god.player.raycast.object_data, (ItemOD, DummyOD))
         ):
             self.render_break_anim(
                 god.player.break_start_time,
@@ -198,7 +198,7 @@ class CameraUI:
         if god.ui.can_interact_world():
             if (
                 god.player.raycast is not None
-                and god.player.raycast.type != constants.RAYCAST_DROP
+                and god.player.raycast.type not in (constants.RAYCAST_DROP, constants.RAYCAST_PET, constants.RAYCAST_PLAYER)
                 and god.player.building_preview is None
             ):
                 if (
@@ -230,33 +230,37 @@ class CameraUI:
                 self.render_trajectory_line(a, b)
 
     def render_raycast(self):
+        raycast = god.player.raycast
         color = constants.HOVERING_TILE_COLOR
-        distance = god.player.pos.distance_to(god.player.raycast.hitbox.center)
-        if distance > constants.PLAYER_REACH_RADIUS or not (
-            god.player.raycast.object_data.break_requirements is None
-            or god.player.inventory_slots[constants.INVENTORY_HAND_I].contains_any(
-                god.player.raycast.object_data.break_requirements,
-                1,
+        distance = god.player.pos.distance_to(raycast.hitbox.center)
+        if hasattr(raycast.object_data, "break_requirements") and (
+            distance > constants.PLAYER_REACH_RADIUS
+            or not (
+                raycast.object_data.break_requirements is None
+                or god.player.inventory_slots[constants.INVENTORY_HAND_I].contains_any(
+                    raycast.object_data.break_requirements,
+                    1,
+                )
             )
         ):
             if (
-                god.player.raycast.type == constants.RAYCAST_BUILDING
+                raycast.type == constants.RAYCAST_BUILDING
                 and distance <= constants.PLAYER_INTERACT_RADIUS
-                and god.player.raycast.object_data.interface
+                and raycast.object_data.interface
             ):
                 color = constants.HOVERING_TILE_FAR_COLOR
             else:
                 color = constants.HOVERING_TILE_UNAVAILABLE_COLOR
 
-        box = god.player.raycast.hitbox
+        box = raycast.hitbox
         m = 1
-        if god.player.raycast.type == constants.RAYCAST_BUILDING:
-            m *= god.player.raycast.object_data.hitbox_multiplier
-            if god.player.raycast.data[0] in god.world.bots_anim_offset:
+        if raycast.type == constants.RAYCAST_BUILDING:
+            m *= raycast.object_data.hitbox_multiplier
+            if raycast.data[0] in god.world.bots_anim_offset:
                 anim = shared.get_float_anim(
                     constants.BOT_ANIM_H,
                     constants.BOT_ANIM_TIME_MULT,
-                    god.world.bots_anim_offset[god.player.raycast.data[0]],
+                    god.world.bots_anim_offset[raycast.data[0]],
                 )
                 box = box.move(0, -anim)
         self.render_hover_hitbox(box, m, color)

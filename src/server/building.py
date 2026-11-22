@@ -196,14 +196,14 @@ class Building:
     def refresh_interact(self):
         for player in self.subscribed_client_players:
             if self.ext.destroyed:
-                player.client.conn.mail(
+                player.client.mail(
                     constants.MAIL_REFRESH_BUILDING_INTERACT,
                     base_data=None,
                     building_data=None,
                     broken=True,
                 )
             else:
-                player.client.conn.mail(
+                player.client.mail(
                     constants.MAIL_REFRESH_BUILDING_INTERACT,
                     base_data=self.get_client_data(),
                     building_data=self.ext.get_client_data(),
@@ -440,8 +440,7 @@ class MovingBuilding(Building):
     def get_client_data(self):
         return [
             self.building_od.uid,
-            round(self.center.x, constants.DIGIT_PRECISION),
-            round(self.center.y, constants.DIGIT_PRECISION),
+            *shared.round_vec(self.center),
             math.copysign(1, self.last_known_direction.x),
             {
                 name: (

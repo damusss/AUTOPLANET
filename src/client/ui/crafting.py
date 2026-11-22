@@ -25,7 +25,7 @@ class CraftingInterface:
         for item, hitbox in self.item_hitboxes.items():
             if hitbox.collidepoint(event.pos):
                 item_od = ItemOD.get(item)
-                god.client.conn.mail(constants.MAIL_CRAFT_REQUEST, item_uid=item_od.uid)
+                god.client.mail(constants.MAIL_CRAFT_REQUEST, item_uid=item_od.uid)
 
     def render(self, b, cont: pygame.Rect):
         self.b = b

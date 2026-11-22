@@ -4,7 +4,14 @@ import random
 import pygame
 
 from src import constants
-from src.object_data import ObjectData, TileOD, VegetationOD, BuildingOD, ItemOD
+from src.object_data import (
+    ObjectData,
+    TileOD,
+    VegetationOD,
+    BuildingOD,
+    ItemOD,
+    DummyOD,
+)
 
 time_get_ticks = pygame.time.get_ticks
 
@@ -108,7 +115,7 @@ class RaycastHit:
         self.chunk_key = chunk_key
         self.hitbox: pygame.FRect = hitbox
         self.type: int = type_
-        self.object_data: TileOD | VegetationOD | BuildingOD = object_data
+        self.object_data: TileOD | VegetationOD | BuildingOD | DummyOD = object_data
         self.tile_pos: tuple[int, int] | None = tile_pos
         self.tile_data: list | None = tile_data
         self.data = data
@@ -140,10 +147,10 @@ class RaycastHit:
 
 class Mail:
     def __init__(self, type_, client_id, **data):
-        self.type = type_[0]
-        self.client_id = client_id
+        self.type: int = type_[0]
+        self.client_id: int = client_id
         self.data: dict = data
-        self.valid = all((field in self.data for field in type_[1]))
+        self.valid = all(field in self.data for field in type_[1])
         if not self.valid:
             log(
                 f"[ERR] Invalid mail for type {self.type}. Missing fields: {[field for field in type_[1] if field not in self.data]}"
@@ -156,7 +163,7 @@ class Mail:
 
     def missing_fields(self, *required_fields, cont_data=None):
         data = cont_data if cont_data is not None else self.data
-        result = any((field not in self.data for field in required_fields))
+        result = any(field not in data for field in required_fields)
         if result:
             cont_str = ""
             if cont_data is not None:
@@ -165,6 +172,9 @@ class Mail:
                 f"[ERR] Invalid mail for type {self.type}. Missing fields: {[field for field in required_fields if field not in data]}{cont_str}"
             )
         return result
+
+    def mailarg(self, shortened_name: str):
+        return self.data[shortened_name]
 
     def __getattr__(self, name: str):
         raise AttributeError(f"Mail wasn't assigned the field '{name}'")
@@ -185,6 +195,68 @@ class CraftAvailabilityStatus:
         self.availability = availability
         self.status = status
         return self
+
+
+class ChatMessage:
+    def __init__(self, sender_id: int, sender_name: str, message: str, kind: str):
+        self.sender_id = sender_id
+        self.sender_name = sender_name
+        self.message = message
+        self.kind = kind
+        
+    def embellish(self, self_name, other_names):
+        self.prefix = f"{self.sender_name}> "
+        self.prefixed_message = f"{self.prefix}{self.message}"
+        self.colors = {}
+        base_color = constants.CHAT_MESSAGE_COLORS[self.kind]
+        if self.is_server:
+            sender_color = constants.CHAT_SERVER_COLOR
+        elif self.sender_name == self_name:
+            sender_color = constants.CHAT_SELF_COLOR
+        else:
+            sender_color = constants.CHAT_OTHER_PLAYER_COLOR
+        for i in range(len(self.sender_name)):
+            self.colors[i] = sender_color
+        for i in range(len(self.sender_name), len(self.sender_name)+2):
+            self.colors[i] = constants.CHAT_PREFIX_DIVIDER_COLOR
+        for i in range(len(self.prefix), len(self.prefixed_message)):
+            self.colors[i] = base_color
+        for name in other_names+[self_name]:
+            sections = self.message.split(name)
+            if len(sections) > 1:
+                i = len(self.prefix)
+                tag_starts = []
+                for si, section in enumerate(sections):
+                    if si == len(sections)-1:
+                        continue
+                    if section.endswith("@"):
+                        tag_starts.append(i+len(section)-1)
+                    i += len(section)+len(name)
+                if name == self_name:
+                    tag_color = constants.CHAT_SELF_COLOR
+                else:
+                    tag_color = constants.CHAT_OTHER_PLAYER_COLOR
+                for start in tag_starts:
+                    for ti in range(start, start+len(name)+1):
+                        self.colors[ti] = tag_color
+
+    @property
+    def is_server(self):
+        return self.sender_id == -1
+
+    def get_client_data(self):
+        return {
+            "sender_id": self.sender_id,
+            "sender_name": self.sender_name,
+            "message": self.message,
+            "kind": self.kind,
+        }
+
+    @classmethod
+    def from_client_data(cls, data):
+        return ChatMessage(
+            data["sender_id"], data["sender_name"], data["message"], data["kind"]
+        )
 
 
 def craft_availability_status(
@@ -357,6 +429,12 @@ def other_kind(name, strip=False):
     if name == "output":
         return "in" if strip else "input"
     raise KeyError
+
+
+def round_vec(vec) -> tuple[float, float]:
+    return round(vec[0], constants.DIGIT_PRECISION), round(
+        vec[1], constants.DIGIT_PRECISION
+    )
 
 
 def log(*args, **kwargs):

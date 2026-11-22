@@ -16,6 +16,8 @@ if typing.TYPE_CHECKING:
 class RaycastInfoUI:
     def render(self, border):
         self.b = border
+        b = border
+        b2 = border * 2
         raycast = god.player.raycast
         if god.ui.ui_raycast is not None and (
             god.ui.any_menu_open or god.ui.ui_raycast != constants.UI_RAYCAST_EMPTY
@@ -32,74 +34,70 @@ class RaycastInfoUI:
             return 0
         bottom = self.try_render_building_status(0, col_w, cs)
         if raycast.object_data is not None:
-            bottom = self.render_main(bottom, raycast, col_w, cs, self.b, self.b * 2)
-        if raycast.type == constants.RAYCAST_TILE:
-            if len(raycast.object_data.item_drop) > 0 and raycast.object_data.break_time_s > 0:
-                bottom = self.render_drops(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
-                )
-            if raycast.tile_data[2] > 0:
-                bottom = self.render_ore_amount(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
-                )
-            bottom = self.render_object_pos(
-                bottom, raycast, col_w, cs, self.b, self.b * 2
+            name = None
+            if raycast.type == constants.RAYCAST_PLAYER:
+                name = raycast.data[1]
+                if name == god.client.name:
+                    name = f"You ({name})"
+            bottom = self.render_main(
+                bottom, raycast, col_w, cs, b, b2, name_override=name
             )
+        if raycast.type == constants.RAYCAST_TILE:
+            if (
+                len(raycast.object_data.item_drop) > 0
+                and raycast.object_data.break_time_s > 0
+            ):
+                bottom = self.render_drops(bottom, raycast, col_w, cs, b, b2)
+            if raycast.tile_data[2] > 0:
+                bottom = self.render_ore_amount(bottom, raycast, col_w, cs, b, b2)
+            bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
         elif raycast.type == constants.RAYCAST_DROP:
-            self.render_drop_amount(bottom, raycast, col_w, cs, self.b, self.b * 2)
+            self.render_drop_amount(bottom, raycast, col_w, cs, b, b2)
         elif raycast.type == constants.RAYCAST_BUILDING:
             if raycast.object_data.need_energy or raycast.object_data.interface:
                 bottom = self.render_building_interaction(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
+                    bottom, raycast, col_w, cs, b, b2
                 )
             if isinstance(raycast.data[-1], list):
                 bottom = self.render_extra_building_data(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
+                    bottom, raycast, col_w, cs, b, b2
                 )
-            bottom = self.render_object_pos(
-                bottom, raycast, col_w, cs, self.b, self.b * 2
-            )
+            bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
         elif raycast.type == constants.RAYCAST_VEGETATION:
             if len(raycast.object_data.item_drop) > 0:
-                bottom = self.render_drops(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
-                )
-            bottom = self.render_object_pos(
-                bottom, raycast, col_w, cs, self.b, self.b * 2
-            )
+                bottom = self.render_drops(bottom, raycast, col_w, cs, b, b2)
+            bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
+        elif raycast.type == constants.RAYCAST_PLAYER:
+            bottom = self.render_health(bottom, raycast, col_w, cs, b, b2)
+            bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
+            bottom = self.render_client_id(bottom, raycast, col_w, cs, b, b2)
+        elif raycast.type == constants.RAYCAST_PET:
+            bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
         elif raycast.type == constants.RAYCAST_UI_ITEM:
             if raycast.filter:
-                bottom = self.render_slot_filter(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
-                )
+                bottom = self.render_slot_filter(bottom, raycast, col_w, cs, b, b2)
             if raycast.crafting:
                 if raycast.item.create_data is not None:
-                    bottom = self.render_item_recipe(
-                        bottom, raycast, col_w, cs, self.b, self.b * 2
-                    )
+                    bottom = self.render_item_recipe(bottom, raycast, col_w, cs, b, b2)
                     if raycast.item.create_data.type != constants.CREATE_HANDS:
                         bottom = self.render_item_create_in(
-                            bottom, raycast, col_w, cs, self.b, self.b * 2
+                            bottom, raycast, col_w, cs, b, b2
                         )
             else:
                 if god.ui.overlay_menu_func is None:
-                    bottom = self.render_item_amount(
-                        bottom, raycast, col_w, cs, self.b, self.b * 2
-                    )
+                    bottom = self.render_item_amount(bottom, raycast, col_w, cs, b, b2)
             if raycast.item.smelt_result is not None:
                 bottom = self.render_item_smelt_result(
-                    bottom, raycast, col_w, cs, self.b, self.b * 2
+                    bottom, raycast, col_w, cs, b, b2
                 )
             building = raycast.item.building
             if building is not None:
                 if len(building.floor_whitelist) > 0:
                     bottom = self.render_building_floor_whitelist(
-                        bottom, building, col_w, cs, self.b, self.b * 2
+                        bottom, building, col_w, cs, b, b2
                     )
         elif raycast.type == constants.RAYCAST_UI_SLOT_FILTER:
-            bottom = self.render_slot_filter(
-                bottom, raycast, col_w, cs, self.b, self.b * 2
-            )
+            bottom = self.render_slot_filter(bottom, raycast, col_w, cs, b, b2)
         return bottom
 
     def try_render_building_status(self, top, col_w, cs):
@@ -125,7 +123,7 @@ class RaycastInfoUI:
         elif raycast.filter[0] == constants.INVENTORY_FILTER_WHITELIST:
             # TEMPORARY
             text = f"Slot Item Whitelist: {', '.join([ItemOD.get(name).display_name for name in raycast.filter[1]])}"
-        title_tex, title_rect = god.assets.font.get_texture_and_rect(
+        title_tex, title_rect = god.font.get_texture_and_rect(
             text, "white", title_h, content_w
         )
         box = pygame.Rect(
@@ -140,7 +138,7 @@ class RaycastInfoUI:
         subtitle_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_name_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
-        subtitle_tex, subtitle_rect = god.assets.font.get_texture_and_rect(
+        subtitle_tex, subtitle_rect = god.font.get_texture_and_rect(
             "Recipe", "white", subtitle_h
         )
         box = pygame.Rect(
@@ -176,10 +174,10 @@ class RaycastInfoUI:
                         constants.CRAFT_NOT_READY
                     ]
             amount_txt = f"{item_count}/{amount}"
-            amount_tex, amount_rect = god.assets.font.get_texture_and_rect(
+            amount_tex, amount_rect = god.font.get_texture_and_rect(
                 amount_txt, amount_col, item_name_h
             )
-            name_tex, name_rect = god.assets.font.get_texture_and_rect(
+            name_tex, name_rect = god.font.get_texture_and_rect(
                 item_od.display_name,
                 "white",
                 item_name_h,
@@ -218,10 +216,10 @@ class RaycastInfoUI:
         subtitle_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_name_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
-        res_tex, res_rect = god.assets.font.get_texture_and_rect(
+        res_tex, res_rect = god.font.get_texture_and_rect(
             "Smelted", "white", subtitle_h
         )
-        place_tex, place_rect = god.assets.font.get_texture_and_rect(
+        place_tex, place_rect = god.font.get_texture_and_rect(
             "Smelt In (min.)", "white", subtitle_h
         )
         box = pygame.Rect(god.windowing.width - col_w - bb, top + bb, col_w, bb)
@@ -229,7 +227,7 @@ class RaycastInfoUI:
         res_rect = res_rect.move_to(midtop=box.midbottom)
         box.h += res_rect.h + bb
         to_draw.append((res_tex, res_rect))
-        name_tex, name_rect = god.assets.font.get_texture_and_rect(
+        name_tex, name_rect = god.font.get_texture_and_rect(
             raycast.item.smelt_result.display_name, "white", item_name_h
         )
         image_tex = god.assets.item_texs[raycast.item.smelt_result.name_id]
@@ -252,7 +250,7 @@ class RaycastInfoUI:
         box.h += place_rect.h + bb
         to_draw.append((place_tex, place_rect))
         place_od = ItemOD.get(raycast.item.smelt_result.create_data.type)
-        name_tex, name_rect = god.assets.font.get_texture_and_rect(
+        name_tex, name_rect = god.font.get_texture_and_rect(
             place_od.display_name, "white", item_name_h
         )
         image_tex = god.assets.item_texs[place_od.name_id]
@@ -281,7 +279,7 @@ class RaycastInfoUI:
         subtitle_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         item_name_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
-        subtitle_tex, subtitle_rect = god.assets.font.get_texture_and_rect(
+        subtitle_tex, subtitle_rect = god.font.get_texture_and_rect(
             "Create In (min.)", "white", subtitle_h
         )
         box = pygame.Rect(god.windowing.width - col_w - bb, top + bb, col_w, bb)
@@ -290,7 +288,7 @@ class RaycastInfoUI:
         box.h += subtitle_rect.h + b
         to_draw.append((subtitle_tex, subtitle_rect))
         building_item_od = ItemOD.get(raycast.item.create_data.type)
-        name_tex, name_rect = god.assets.font.get_texture_and_rect(
+        name_tex, name_rect = god.font.get_texture_and_rect(
             building_item_od.display_name, "white", item_name_h
         )
         image_tex = god.assets.item_texs[building_item_od.name_id]
@@ -318,12 +316,12 @@ class RaycastInfoUI:
         content_w = col_w - b * 2
         text_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
         shortcut = raycast.filter == constants.INVENTORY_FILTER_SENTINEL_SHORTCUT
-        text_tex, text_rect = god.assets.font.get_texture_and_rect(
+        text_tex, text_rect = god.font.get_texture_and_rect(
             f"Inventory: {raycast.amount if shortcut else god.player.count_item(raycast.item)}",
             "white",
             text_h,
         )
-        text2_tex, text2_rect = god.assets.font.get_texture_and_rect(
+        text2_tex, text2_rect = god.font.get_texture_and_rect(
             (
                 "Left click to clear shortcut."
                 if god.ui.inventory_open
@@ -352,7 +350,7 @@ class RaycastInfoUI:
         content_w = col_w - b * 2
         title_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         status_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
-        title_tex, title_rect = god.assets.font.get_texture_and_rect(
+        title_tex, title_rect = god.font.get_texture_and_rect(
             "Building Status", "white", title_h, content_w
         )
         status = constants.BUILDING_STATUS_MESSAGES[god.player.building_available]
@@ -369,7 +367,7 @@ class RaycastInfoUI:
                 "<vegetation>",
                 god.player.building_preview.vegetation_requirement.display_name,
             )
-        status_tex, status_rect = god.assets.font.get_texture_and_rect(
+        status_tex, status_rect = god.font.get_texture_and_rect(
             status, constants.RED_BAD, status_h, content_w
         )
         box = pygame.Rect(
@@ -391,7 +389,7 @@ class RaycastInfoUI:
     ):
         content_w = col_w - b * 2
         subtitle_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
-        subtitle_tex, subtitle_rect = god.assets.font.get_texture_and_rect(
+        subtitle_tex, subtitle_rect = god.font.get_texture_and_rect(
             "Place On", "white", subtitle_h
         )
         floor_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
@@ -403,7 +401,7 @@ class RaycastInfoUI:
         box.h += b
         to_draw = [(subtitle_tex, subtitle_rect)]
         for floor_od in building_od.floor_whitelist:
-            floor_tex, floor_rect = god.assets.font.get_texture_and_rect(
+            floor_tex, floor_rect = god.font.get_texture_and_rect(
                 floor_od.display_name, "white", floor_name_h, content_w - floor_h
             )
             img = (
@@ -430,14 +428,14 @@ class RaycastInfoUI:
             box.h += b
         if building_od.vegetation_requirement is not None:
             box.h += b * 2
-            subtitle_tex, subtitle_rect = god.assets.font.get_texture_and_rect(
+            subtitle_tex, subtitle_rect = god.font.get_texture_and_rect(
                 "Requires", "white", subtitle_h
             )
             subtitle_rect = subtitle_rect.move_to(midbottom=box.midbottom)
             box.h += b * 2
             veg_od = building_od.vegetation_requirement
             to_draw.append((subtitle_tex, subtitle_rect))
-            veg_tex, veg_rect = god.assets.font.get_texture_and_rect(
+            veg_tex, veg_rect = god.font.get_texture_and_rect(
                 veg_od.display_name, "white", floor_name_h, content_w - floor_h
             )
             img = god.assets.vegetation_texs[veg_od.name_id]
@@ -475,7 +473,7 @@ class RaycastInfoUI:
         to_draw_alpha = []
         to_draw_partial = []
         for section_name, indicators in raycast.data[-1]:
-            title_tex, title_rect = god.assets.font.get_texture_and_rect(
+            title_tex, title_rect = god.font.get_texture_and_rect(
                 section_name, "white", title_h
             )
             to_draw.append((title_tex, title_rect.move_to(midtop=box.midbottom)))
@@ -483,7 +481,7 @@ class RaycastInfoUI:
             for indicator in indicators:
                 match indicator:
                     case ["text", color, text]:
-                        text_tex, text_rect = god.assets.font.get_texture_and_rect(
+                        text_tex, text_rect = god.font.get_texture_and_rect(
                             text, color, ind_label_h, content_w
                         )
                         jump = max(ind_h, text_rect.height)
@@ -500,7 +498,7 @@ class RaycastInfoUI:
                         item = ItemOD.get(uid)
                         image = god.assets.item_texs[item.name_id]
                         display_text = f"{f'(x{count}) ' if count is not None else ''}{item.display_name}"
-                        text_tex, text_rect = god.assets.font.get_texture_and_rect(
+                        text_tex, text_rect = god.font.get_texture_and_rect(
                             display_text, "white", ind_label_h, content_w - ind_h / 2
                         )
                         jump = max(ind_h, text_rect.height)
@@ -584,7 +582,7 @@ class RaycastInfoUI:
     def render_drop_amount(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
         content_w = col_w - b * 2
         text_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
-        text_tex, text_rect = god.assets.font.get_texture_and_rect(
+        text_tex, text_rect = god.font.get_texture_and_rect(
             f"Drop Amount: {raycast.data}", "white", text_h
         )
         box = pygame.Rect(
@@ -600,7 +598,7 @@ class RaycastInfoUI:
     def render_drops(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
         content_w = col_w - b * 2
         subtitle_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
-        subtitle_tex, subtitle_rect = god.assets.font.get_texture_and_rect(
+        subtitle_tex, subtitle_rect = god.font.get_texture_and_rect(
             "Drops", "white", subtitle_h
         )
         drop_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
@@ -623,7 +621,7 @@ class RaycastInfoUI:
 
         for i, (item_od, amount) in enumerate(raycast.object_data.item_drop):
             amount_str = f"({amount}) " if amount > 1 else ""
-            drop_tex, drop_rect = god.assets.font.get_texture_and_rect(
+            drop_tex, drop_rect = god.font.get_texture_and_rect(
                 f"{amount_str}{item_od.display_name}",
                 "white",
                 drop_name_h,
@@ -646,12 +644,12 @@ class RaycastInfoUI:
                 drop_rect,
             )
         if raycast.object_data.break_requirements is not None:
-            req_tex, req_rect = god.assets.font.get_texture_and_rect(
+            req_tex, req_rect = god.font.get_texture_and_rect(
                 "Requires (min.)", constants.UI_INFO_DESCR_COL, subtitle_h
             )
             req_rect = req_rect.move_to(midtop=(box.centerx, drop_rect.bottom + bb))
             req_tex.draw(None, req_rect)
-            item_tex, item_rect = god.assets.font.get_texture_and_rect(
+            item_tex, item_rect = god.font.get_texture_and_rect(
                 raycast.object_data.break_requirements[0].display_name,
                 constants.GREEN_GOOD
                 if god.player.inventory_slots[constants.INVENTORY_HAND_I].contains_any(
@@ -702,21 +700,21 @@ class RaycastInfoUI:
                 text = "- Too far to interact."
                 if raycast.object_data.has_configuration:
                     text += "\n- CTRL+C to copy the configuration."
-            # god.assets.font.font.align = pygame.FONT_LEFT
-            click_tex, click_rect = god.assets.font.get_texture_and_rect(
+            # god.font.font.align = pygame.FONT_LEFT
+            click_tex, click_rect = god.font.get_texture_and_rect(
                 text, constants.UI_INFO_DESCR_COL, small_text_h, content_w
             )
-            # god.assets.font.font.align = pygame.FONT_CENTER
+            # god.font.font.align = pygame.FONT_CENTER
             to_draw.append((click_tex, click_rect.move_to(midtop=box.midbottom)))
             box.h += click_rect.h + bb
         if god.player.config_clipboard is not None:
-            if god.user_input.can_paste_config():
+            if god.world_input.can_paste_config():
                 text = "- CTRL+V to paste configuration."
                 col = "white"
             else:
                 text = "- Cannot paste the configuration here."
                 col = constants.YELLOW_WARNING
-            paste_tex, paste_rect = god.assets.font.get_texture_and_rect(
+            paste_tex, paste_rect = god.font.get_texture_and_rect(
                 text, col, small_text_h, content_w
             )
             to_draw.append((paste_tex, paste_rect.move_to(midtop=box.midbottom)))
@@ -728,7 +726,7 @@ class RaycastInfoUI:
             else:
                 text = "No energy"
                 col = constants.RED_BAD
-            energy_tex, energy_rect = god.assets.font.get_texture_and_rect(
+            energy_tex, energy_rect = god.font.get_texture_and_rect(
                 text, col, text_h
             )
             to_draw.append((energy_tex, energy_rect.move_to(midtop=box.midbottom)))
@@ -742,7 +740,7 @@ class RaycastInfoUI:
         content_w = col_w - b * 2
         text_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         box = pygame.Rect(god.windowing.width - bb - col_w, top + bb, col_w, bb)
-        ore_tex, ore_rect = god.assets.font.get_texture_and_rect(
+        ore_tex, ore_rect = god.font.get_texture_and_rect(
             f"Ore Amount: {raycast.tile_data[2]}", "white", text_h
         )
         ore_rect = ore_rect.move_to(
@@ -753,8 +751,53 @@ class RaycastInfoUI:
         ore_tex.draw(None, ore_rect)
         return box.bottom
 
+    def render_health(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
+        content_w = col_w - b * 2
+        text_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
+        icon_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
+        health_tex, health_rect = god.font.get_texture_and_rect(
+            f"{int(raycast.data[2])}/{constants.PLAYER_MAX_HEALTH}", "white", text_h
+        )
+        box = pygame.Rect(
+            god.windowing.width - bb - col_w,
+            top + bb,
+            col_w,
+            bb + max(text_h, icon_h) + bb,
+        )
+        render_panel_bg(box, cs)
+        line_w = health_rect.w + bb + icon_h
+        health_tex.draw(
+            None, health_rect.move_to(midleft=(box.centerx - line_w / 2, box.centery))
+        )
+        god.assets.health_tex.draw(
+            None,
+            pygame.Rect(0, 0, icon_h, icon_h).move_to(
+                midright=(box.centerx + line_w / 2, box.centery)
+            ),
+        )
+        return box.bottom
+
+    def render_client_id(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
+        content_w = col_w - b * 2
+        text_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
+        id_tex, id_rect = god.font.get_texture_and_rect(
+            f"Client ID: {raycast.data[0]}", constants.UI_INFO_DESCR_COL, text_h
+        )
+        box = pygame.Rect(
+            god.windowing.width - bb - col_w,
+            top + bb,
+            col_w,
+            bb + text_h + bb,
+        )
+        render_panel_bg(box, cs)
+        id_tex.draw(None, id_rect.move_to(center=box.center))
+        return box.bottom
+
     def render_object_pos(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
-        too_far = god.player.pos.distance_to(raycast.hitbox.center) > (
+        too_far = raycast.type not in (
+            constants.RAYCAST_PET,
+            constants.RAYCAST_PLAYER,
+        ) and god.player.pos.distance_to(raycast.hitbox.center) > (
             constants.PLAYER_REACH_RADIUS
         )
         moldy = False
@@ -786,7 +829,7 @@ class RaycastInfoUI:
         cpos = (int(split[0]), int(split[1]))
         world_pos = shared.get_chunk_world_pos(cpos)
         text_h = content_w * constants.UI_RAYCAST_INFO_MSG_H_MULT
-        text_tex, text_rect = god.assets.font.get_texture_and_rect(
+        text_tex, text_rect = god.font.get_texture_and_rect(
             f"X: {int(world_pos.x + raycast.tile_pos[0])} Y: {-int(world_pos.y + raycast.tile_pos[1])}",
             constants.UI_INFO_DESCR_COL,
             text_h,
@@ -799,7 +842,7 @@ class RaycastInfoUI:
         )
         render_panel_bg(box, cs)
         if too_far:
-            far_tex, far_rect = god.assets.font.get_texture_and_rect(
+            far_tex, far_rect = god.font.get_texture_and_rect(
                 "Too far to break", constants.RED_BAD, text_h
             )
             far_tex.draw(None, far_rect.move_to(midtop=(box.centerx, box.top + b)))
@@ -815,7 +858,7 @@ class RaycastInfoUI:
         )
         bottom = text_rect.bottom
         if moldy:
-            mold_tex, mold_rect = god.assets.font.get_texture_and_rect(
+            mold_tex, mold_rect = god.font.get_texture_and_rect(
                 "Moldy", moldy_color, text_h
             )
             mold_rect = mold_rect.move_to(midtop=(text_rect.centerx, bottom))
@@ -825,7 +868,7 @@ class RaycastInfoUI:
             )
             bottom = mold_rect.bottom
         if sanitized:
-            sanitize_tex, sanitize_rect = god.assets.font.get_texture_and_rect(
+            sanitize_tex, sanitize_rect = god.font.get_texture_and_rect(
                 "Inside mold barrier", constants.LIGHT_GREEN, text_h
             )
             sanitize_tex.draw(
@@ -833,22 +876,27 @@ class RaycastInfoUI:
             )
         return box.bottom
 
-    def render_main(self, bottom, raycast: shared.RaycastHit, col_w, cs, bb, b):
+    def render_main(
+        self, bottom, raycast: shared.RaycastHit, col_w, cs, bb, b, name_override=None
+    ):
         content_w = col_w - b * 2
         title_h = content_w * constants.UI_RAYCAST_INFO_TITLE_H_MULT
-        title_tex, title_rect = god.assets.font.get_texture_and_rect(
-            raycast.object_data.display_name,
+        title_tex, title_rect = god.font.get_texture_and_rect(
+            name_override if name_override else raycast.object_data.display_name,
             "white",
             title_h,
             content_w,
         )
-        descr_h = title_h * constants.UI_RAYCAST_INFO_DESCR_MULT
-        descr_tex, descr_rect = god.assets.font.get_texture_and_rect(
-            raycast.object_data.description,
-            constants.UI_INFO_DESCR_COL,
-            descr_h,
-            content_w,
-        )
+        descr_rect_h = 0
+        if raycast.object_data.description != "":
+            descr_h = title_h * constants.UI_RAYCAST_INFO_DESCR_MULT
+            descr_tex, descr_rect = god.font.get_texture_and_rect(
+                raycast.object_data.description,
+                constants.UI_INFO_DESCR_COL,
+                descr_h,
+                content_w,
+            )
+            descr_rect_h = descr_rect.h
 
         image_w = content_w / 2
         box = pygame.Rect(
@@ -856,7 +904,7 @@ class RaycastInfoUI:
                 god.windowing.width - bb - col_w,
                 bb + bottom,
                 col_w,
-                b * 4 + title_rect.h + image_w + descr_rect.h,
+                b * 4 + title_rect.h + image_w + descr_rect_h,
             )
         )
         render_panel_bg(box, cs)
@@ -878,7 +926,11 @@ class RaycastInfoUI:
                     overlay_tex = god.assets.moldy_tile_overlay_tex
             if raycast.tile_data[1] == 0:
                 overlay_overlay_tex = god.assets.tile_not_solid_overlay_tex
-        elif raycast.type in [constants.RAYCAST_DROP, constants.RAYCAST_UI_ITEM]:
+        elif raycast.type in [
+            constants.RAYCAST_DROP,
+            constants.RAYCAST_UI_ITEM,
+            constants.RAYCAST_PET,
+        ]:
             object_tex = god.assets.item_texs[raycast.object_data.name_id]
         elif raycast.type == constants.RAYCAST_BUILDING:
             state = raycast.object_data.states[raycast.data[1]]
@@ -889,6 +941,13 @@ class RaycastInfoUI:
                 overlay_tex = god.assets.moldy_tile_overlay_tex
         elif raycast.type == constants.RAYCAST_VEGETATION:
             object_tex = god.assets.vegetation_texs[raycast.object_data.name_id]
+        elif raycast.type == constants.RAYCAST_PLAYER:
+            frames = (
+                god.assets.player_idle_texs
+                if raycast.data[3] == "idle"
+                else god.assets.player_run_texs
+            )
+            object_tex = frames[int(raycast.data[4]) % len(frames)]
         image_rect = pygame.Rect(
             box.x + b + (content_w / 2 - image_w / 2),
             title_rect.bottom + b,
@@ -902,8 +961,10 @@ class RaycastInfoUI:
         if overlay_overlay_tex:
             overlay_overlay_tex.draw(None, image_rect)
 
-        descr_tex.draw(
-            None, descr_rect.move_to(midtop=(image_rect.centerx, image_rect.bottom + b))
-        )
+        if raycast.object_data.description != "":
+            descr_tex.draw(
+                None,
+                descr_rect.move_to(midtop=(image_rect.centerx, image_rect.bottom + b)),
+            )
 
         return box.bottom

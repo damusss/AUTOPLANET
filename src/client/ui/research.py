@@ -23,10 +23,10 @@ class ResearchInterface:
         self.total_area: pygame.Rect = pygame.Rect()
 
     def subscribe(self):
-        god.client.conn.mail(constants.MAIL_SUBSCRIBE_RESEARCH, unsubscribe=False)
+        god.client.mail(constants.MAIL_SUBSCRIBE_RESEARCH, unsubscribe=False)
 
     def unsubscribe(self):
-        god.client.conn.mail(constants.MAIL_SUBSCRIBE_RESEARCH, unsubscribe=True)
+        god.client.mail(constants.MAIL_SUBSCRIBE_RESEARCH, unsubscribe=True)
 
     def reset_camera(self):
         self.zoom = 1.0
@@ -85,14 +85,14 @@ class ResearchInterface:
         )
         if node is None:
             empty_h = rect.w * constants.UI_RESEARCH_EMPTY_H_MULT
-            text_tex, text_rect = god.assets.font.get_texture_and_rect(
+            text_tex, text_rect = god.font.get_texture_and_rect(
                 "No research node selected", "white", empty_h, rect.w
             )
             text_tex.draw(None, text_rect.move_to(center=rect.center))
             return hovering
         name_h = rect.w * constants.UI_RESEARCH_NAME_H_MULT
         header_h = name_h * 1.1
-        name_tex, name_rect = god.assets.font.get_texture_and_rect(
+        name_tex, name_rect = god.font.get_texture_and_rect(
             node.display_name,
             "white",
             name_h * (1 + 0.5 * small),
@@ -181,7 +181,7 @@ class ResearchInterface:
             )
             if not small:
                 progress_text = f"{god.world.research_progress[node]}/{node.cost} | {progress * 100:.2f}%"
-                progress_tex, progress_rect = god.assets.font.get_texture_and_rect(
+                progress_tex, progress_rect = god.font.get_texture_and_rect(
                     progress_text,
                     "white",
                     rect.w * constants.UI_RESEARCH_PROGRESS_H_MULT,

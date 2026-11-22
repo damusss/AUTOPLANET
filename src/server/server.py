@@ -20,8 +20,11 @@ class ClientInterface:
     def __init__(self, id_, data, server):
         self.name = None
         self.id = id_
-        self.conn = SocketClientConnection(id_, data, server)
+        self.connection = SocketClientConnection(id_, data, server)
         self.last_heartbeat = god.world.get_ticks()
+
+    def mail(self, type_, **data):
+        self.connection.mail(type_, **data)
 
     def heartbeat(self):
         self.last_heartbeat = god.world.get_ticks()
@@ -36,7 +39,8 @@ class Server:
         self.mailbox: Queue[shared.Mail] = Queue()
         self.world = World()
         self.clients: dict[int, ClientInterface] = {}
-        self.conn = SocketServerConnection(self)
+        self.chat_messages: list[shared.ChatMessage] = []
+        self.connection = SocketServerConnection(self)
         self.client_PID = client_pid
         self.last_client_check = god.world.get_ticks()
         self.frozen = False
@@ -59,6 +63,42 @@ class Server:
         timerc.resume()
         shared.log("[S] Server unfrozen")
 
+    def add_message(
+        self,
+        sender: ClientInterface | None,
+        message_text: str,
+        kind: str,
+        exclude_ids: set[int] | None = None,
+    ):
+        if sender is None:
+            sender_id = -1
+            sender_name = "server"
+        else:
+            sender_id = sender.id
+            sender_name = sender.name
+        if len(message_text) > constants.CHAT_MESSAGE_MAX_LENGTH:
+            message_text = message_text[: constants.CHAT_MESSAGE_MAX_LENGTH]
+        message = shared.ChatMessage(sender_id, sender_name, message_text, kind)
+        self.chat_messages.append(message)
+        if len(self.chat_messages) >= constants.CHAT_MAX_LENGTH:
+            self.chat_messages = self.chat_messages[
+                constants.CHAT_OVERFLOW_REMOVE_AMOUNT :
+            ]
+        for client in self.clients.values():
+            if exclude_ids is not None and client.id in exclude_ids:
+                continue
+            client.mail(
+                constants.MAIL_NEW_MESSAGE, message=message.get_client_data()
+            )
+
+    def server_message(
+        self,
+        message: str,
+        kind: str = constants.CHAT_MESSAGE_LOG,
+        exclude_ids: set[int] | None = None,
+    ):
+        self.add_message(None, message, kind, exclude_ids)
+
     def handle_mail(self, mail: shared.Mail):
         if mail.compare(constants.MAIL_ABORT):
             if self.client_PID is not None:
@@ -70,15 +110,14 @@ class Server:
             self.clients[id_] = client
             other_players = []
             for player in self.world.players.values():
-                player.client.conn.mail(
+                player.client.mail(
                     constants.MAIL_OTHER_PLAYER_CONNECT,
                     player_id=client.id,
                     pos=(0, 0),
-                    name=client.name,
                 )
                 other_players.append((player.client.id, (0, 0), player.client.name))
             new_player = self.world.player_connect(client)
-            client.conn.mail(
+            client.mail(
                 constants.MAIL_CONNECTION_ACCEPTED, other_players=other_players
             )
             god.world.research.notify_research_info([new_player], True)
@@ -87,15 +126,17 @@ class Server:
             shared.log(f"[S] Client connection accepted (ID={client.id})")
         elif mail.compare(constants.MAIL_DISCONNECT):
             if mail.client_id in self.clients:
-                client = self.clients[mail.client_id]
-                self.clients.pop(mail.client_id)
+                client = self.clients.pop(mail.client_id)
                 self.world.player_disconnect(client)
                 for player in self.world.players.values():
-                    player.client.conn.mail(
+                    player.client.mail(
                         constants.MAIL_OTHER_PLAYER_DISCONNECT, player_id=client.id
                     )
                 shared.log(
                     f"[S] Client disconnected (name={client.name}, ID={client.id})"
+                )
+                self.server_message(
+                    f"{client.name} left the game", constants.CHAT_MESSAGE_ANNOUNCEMENT
                 )
             if len(self.clients) <= 0:
                 self.freeze()
@@ -104,7 +145,25 @@ class Server:
                 self.clients[mail.client_id].heartbeat()
         elif mail.compare(constants.MAIL_NAME):
             if mail.client_id in self.clients:
-                self.clients[mail.client_id].name = mail.name
+                name = mail.name
+                if len(name) > constants.CLIENT_NAME_MAX_LENGTH:
+                    name = name[: constants.CLIENT_NAME_MAX_LENGTH]
+                for other_client in self.clients.values():
+                    if other_client.id == mail.client_id:
+                        continue
+                    other_client.mail(
+                        constants.MAIL_OTHER_PLAYER_NAME,
+                        player_id=mail.client_id,
+                        name=name,
+                    )
+                client = self.clients[mail.client_id]
+                client.name = name
+                client.mail(constants.MAIL_CONFIRM_NAME, name=name)
+                self.server_message(
+                    f"{name} joined the game",
+                    constants.CHAT_MESSAGE_ANNOUNCEMENT,
+                    exclude_ids={mail.client_id},
+                )
         elif mail.compare(constants.MAIL_INPUT_DIR):
             if mail.client_id in self.clients:
                 self.world.players[mail.client_id].client_input_dir = pygame.Vector2(
@@ -159,7 +218,7 @@ class Server:
                     available,
                 ]
                 player.client_building_preview_clear_after = 10
-                player.client.conn.mail(
+                player.client.mail(
                     constants.MAIL_BUILDING_AVAILABLE_RESPONSE, available=available
                 )
         elif mail.compare(constants.MAIL_PLACE_BUILDING):
@@ -193,7 +252,7 @@ class Server:
             else:
                 self.world.pause()
             for client in self.clients.values():
-                client.conn.mail(constants.MAIL_PAUSE_STATUS, paused=self.world.paused)
+                client.mail(constants.MAIL_PAUSE_STATUS, paused=self.world.paused)
         elif mail.compare(constants.MAIL_COPY_CONFIG):
             if mail.client_id in self.world.players:
                 player = self.world.players[mail.client_id]
@@ -206,17 +265,25 @@ class Server:
             if mail.client_id in self.world.players:
                 player = self.world.players[mail.client_id]
                 self.world.research.subscribe_player(player, mail.unsubscribe)
+        elif mail.compare(constants.MAIL_DROP_IN_BUILDING):
+            if mail.client_id in self.world.players:
+                player = self.world.players[mail.client_id]
+                self.world.drop_in_building(player, mail.item_uid, mail.amount)
+        elif mail.compare(constants.MAIL_SEND_MESSAGE):
+            if mail.client_id in self.clients:
+                client = self.clients[mail.client_id]
+                self.add_message(client, mail.message, constants.CHAT_MESSAGE_USER)
 
     def force_disconnect(self, client: ClientInterface, timeout=False):
         self.clients.pop(client.id)
         self.world.player_disconnect(client)
-        client.conn.mail(constants.MAIL_FORCE_DISCONNECT)
+        client.mail(constants.MAIL_FORCE_DISCONNECT)
         shared.log(
             f"[S] {'Client timeout' if timeout else 'Kicked client'} (name={client.name}, ID={client.id})"
         )
 
     def quit(self):
-        self.conn.close()
+        self.connection.close()
 
     def run(self):
         while not self.abort:
@@ -237,7 +304,7 @@ class Server:
                 self.world.frame()
             else:
                 self.world.dt = god.dt = 0
-            self.conn.frame()
+            self.connection.frame()
             for client in list(self.clients.values()):
                 if (
                     god.world.get_ticks() - client.last_heartbeat

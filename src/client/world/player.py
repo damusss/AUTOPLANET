@@ -12,6 +12,13 @@ else:
     from pygame._sdl2 import Texture
 
 
+class Pet:
+    def __init__(self, item_uid: int, pos, direction):
+        self.pet_od: ItemOD = ItemOD.get(item_uid)
+        self.pos = pygame.Vector2(pos)
+        self.direction = direction
+
+
 class PlayerLike:
     name: str
     pos: pygame.Vector2
@@ -19,6 +26,7 @@ class PlayerLike:
     texture: Texture | None
     light: LightData
     name_texture: Texture
+    pet: Pet|None
 
     def get_name_texture(self, name): ...
 
@@ -34,6 +42,7 @@ class OtherPlayer(PlayerLike):
         self.texture: Texture | None = None
         self.building_preview: list | None = None
         self.break_data: tuple[int, tuple[float, float], float] | list | None = None
+        self.pet: Pet|None = None
         self.light = LightData(
             f"other_player_{player_id}",
             constants.PLAYER_LIGHT_RADIUS,
@@ -79,7 +88,7 @@ class Player(PlayerLike):
             shared.Slot(
                 None, 0, constants.INVENTORY_FILTER_SENTINEL_SHORTCUT, i, "player"
             )
-            for i in range(constants.INVENTORY_COLS * constants.INVENTORY_ROWS + 1)
+            for i in range(constants.INVENTORY_SLOT_COUNT)
         ]
         for slot in self.inventory_slots:
             slot.hitbox = pygame.Rect()
@@ -92,6 +101,7 @@ class Player(PlayerLike):
             constants.PLAYER_LIGHT_INTENSITY,
             constants.PLAYER_LIGHT_COLOR,
         )
+        self.pet: Pet|None = None
 
     @property
     def hitbox(self):
@@ -224,13 +234,13 @@ class Player(PlayerLike):
                 self.texture = god.assets.player_run_texs[0]
 
         if cur_frame != self.frame_index:
-            god.client.conn.mail(
+            god.client.mail(
                 constants.MAIL_ANIMATION_UPDATE,
                 frame_kind="run" if self.running else "idle",
                 frame_index=self.frame_index,
             )
         if self.building_preview is not None:
-            god.client.conn.mail(
+            god.client.mail(
                 constants.MAIL_BUILDING_AVAILABLE,
                 building_uid=self.building_preview.uid,
                 pos=tuple(god.user_input.mouse_world),

@@ -43,7 +43,7 @@ class Research:
         if players is None:
             players = god.world.players.values()
         for player in players:
-            player.client.conn.mail(
+            player.client.mail(
                 constants.MAIL_UPDATE_RESEARCH,
                 unlocked_items_uids=None
                 if only_progress
@@ -68,7 +68,7 @@ class Research:
 
     def notify_research_progress(self, node: ResearchNodeOD):
         for player in self.subscribed_client_players:
-            player.client.conn.mail(
+            player.client.mail(
                 constants.MAIL_UPDATE_RESEARCH_PROGRESS,
                 node_uid=node.uid,
                 progress=self.research_progress[node],

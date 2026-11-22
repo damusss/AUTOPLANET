@@ -21,7 +21,7 @@ class SocketClientConnection(ClientConnection):
     def __init__(self, client_id, data, server):
         super().__init__(client_id, data, server)
         self.socket: socket.socket = data["socket"]
-        self.server: "Server" = server
+        self.server: Server = server
 
     def mail(self, type_, **data):
         if not self.connected:
@@ -38,7 +38,7 @@ class SocketClientConnection(ClientConnection):
 
 class ServerConnection:
     def __init__(self, server):
-        self.server: "Server" = server
+        self.server: Server = server
 
     def frame(self): ...
     def close(self): ...
@@ -66,7 +66,7 @@ class SocketServerConnection(ServerConnection):
 
     def frame(self):
         try:
-            conn, addr = self.socket.accept()
+            conn, _addr = self.socket.accept()
             conn.setblocking(False)
             self.put_mail(constants.MAIL_CONNECT, None, socket=conn)
         except BlockingIOError:
@@ -74,7 +74,7 @@ class SocketServerConnection(ServerConnection):
 
         for cid, client in self.server.clients.items():
             try:
-                data = client.conn.socket.recv(constants.SOCKET_RECV).decode("utf-8")
+                data = client.connection.socket.recv(constants.SOCKET_RECV).decode("utf-8")
                 if data:
                     socks = data.split("\n")
                     for sock in socks:

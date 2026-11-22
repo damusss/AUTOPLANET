@@ -86,7 +86,7 @@ class InventoryInterface:
                     if slot is not source:
                         if not slot.empty or slot.check_filter(source.item):
                             self.right_panned_slots.add(i)
-                            god.client.conn.mail(
+                            god.client.mail(
                                 constants.MAIL_INVENTORY_ACTION,
                                 action=constants.INVENTORY_ACTION_MOVE,
                                 source={
@@ -126,7 +126,7 @@ class InventoryInterface:
                     for s_i, panned_slot in enumerate(sorted_panned):
                         if s_i >= to_take_slot_num:
                             break
-                        god.client.conn.mail(
+                        god.client.mail(
                             constants.MAIL_INVENTORY_ACTION,
                             action=constants.INVENTORY_ACTION_MOVE,
                             source={"cont": panned_slot.cont, "slot": panned_slot.i},
@@ -145,7 +145,7 @@ class InventoryInterface:
                                 panned_slot = sorted_panned[k]
                             except IndexError:
                                 continue
-                            god.client.conn.mail(
+                            god.client.mail(
                                 constants.MAIL_INVENTORY_ACTION,
                                 action=constants.INVENTORY_ACTION_MOVE,
                                 source={
@@ -197,7 +197,7 @@ class InventoryInterface:
                                 god.world.get_ticks() - self.slot_taken_time
                                 < constants.DOUBLE_CLICK_TIME * 1000
                             ):
-                                god.client.conn.mail(
+                                god.client.mail(
                                     constants.MAIL_INVENTORY_ACTION,
                                     action=constants.INVENTORY_ACTION_CONCENTRATE,
                                     source={"cont": source.cont, "slot": None},
@@ -224,7 +224,7 @@ class InventoryInterface:
                                             to_add,
                                             source.item,
                                         )
-                                    god.client.conn.mail(
+                                    god.client.mail(
                                         constants.MAIL_INVENTORY_ACTION,
                                         action=constants.INVENTORY_ACTION_MOVE,
                                         source={
@@ -238,7 +238,7 @@ class InventoryInterface:
                                 if slot.check_filter(
                                     source.item
                                 ) and source.check_filter(slot.item):
-                                    god.client.conn.mail(
+                                    god.client.mail(
                                         constants.MAIL_INVENTORY_ACTION,
                                         action=constants.INVENTORY_ACTION_SWAP,
                                         source={
@@ -253,7 +253,7 @@ class InventoryInterface:
                             if slot is not source:
                                 if not slot.empty or slot.check_filter(source.item):
                                     self.start_right_pan(slot)
-                                    god.client.conn.mail(
+                                    god.client.mail(
                                         constants.MAIL_INVENTORY_ACTION,
                                         action=constants.INVENTORY_ACTION_MOVE,
                                         source={
@@ -270,14 +270,14 @@ class InventoryInterface:
                     if self.floating_slot.source_slot is None:
                         slot.item = None
                         slot.amount = 0
-                        god.client.conn.mail(
+                        god.client.mail(
                             constants.MAIL_HOTBAR_ACTION, i=slot.i, item_uid=None
                         )
                     else:
                         slot.item = self.floating_slot.source_slot.item
                         slot.amount = god.player.count_item(slot.item)
                         self.floating_slot = FloatingSlot(None, 0)
-                        god.client.conn.mail(
+                        god.client.mail(
                             constants.MAIL_HOTBAR_ACTION,
                             i=slot.i,
                             item_uid=slot.item.uid,
@@ -297,7 +297,7 @@ class InventoryInterface:
                     amount = 1
                 if amount <= 0:
                     return
-                god.client.conn.mail(
+                god.client.mail(
                     constants.MAIL_INVENTORY_ACTION,
                     action=constants.INVENTORY_ACTION_DROP,
                     source={
@@ -371,6 +371,9 @@ class InventoryInterface:
         hand_hitbox = pygame.Rect(0, 0, slot_size, slot_size).move_to(
             bottomleft=(cont.x + pad, cont.bottom - pad)
         )
+        pet_hitbox = pygame.Rect(0, 0, slot_size, slot_size).move_to(
+            midleft=(hand_hitbox.right + slot_b, hand_hitbox.centery)
+        )
         for i in range(constants.INVENTORY_HOTBAR_SIZE):
             slot_hitbox = pygame.Rect(
                 slots_left + (slot_size + slot_b) * i,
@@ -386,16 +389,19 @@ class InventoryInterface:
                 storage=False,
                 render_at_zero=True,
             )
-        hovering_slot = self.render_slot(
-            hand_hitbox,
-            god.player.inventory_slots[constants.INVENTORY_HAND_I],
-            hovering_slot,
-            "hand",
-            ghost=(
-                self.floating_slot.source_slot
-                is god.player.inventory_slots[constants.INVENTORY_HAND_I]
-            ),
-        )
+        for hitbox, slot_i, empty_icon in (
+            (hand_hitbox, constants.INVENTORY_HAND_I, "hand"),
+            (pet_hitbox, constants.INVENTORY_PET_I, "cat"),
+        ):
+            hovering_slot = self.render_slot(
+                hitbox,
+                god.player.inventory_slots[slot_i],
+                hovering_slot,
+                empty_icon,
+                ghost=(
+                    self.floating_slot.source_slot is god.player.inventory_slots[slot_i]
+                ),
+            )
         self.cont = cont
         return cont, hovering_slot
 
@@ -483,16 +489,16 @@ class InventoryInterface:
                 and (not amount_at_two or slot.amount > 1)
             ):
                 amount_h = rect.w * constants.UI_SLOT_AMOUNT_H_MULT
-                amount_tex, amount_rect = god.assets.font.get_texture_and_rect(
+                amount_tex, amount_rect = god.font.get_texture_and_rect(
                     slot.amount, "white", amount_h
                 )
-                god.assets.font.font.outline = 1
+                god.font.font.outline = 1
                 amount_outline_tex, amount_outline_rect = (
-                    god.assets.font.get_texture_and_rect(
+                    god.font.get_texture_and_rect(
                         slot.amount, "black", amount_h + 2
                     )
                 )
-                god.assets.font.font.outline = 0
+                god.font.font.outline = 0
                 amount_outline_tex.draw(
                     None,
                     amount_outline_rect.move_to(
@@ -518,7 +524,7 @@ class InventoryInterface:
     def render_interface_title(self, title, topleft, width, height_mult=1):
         title_h = width * constants.UI_INVENTORY_TITLE_H_MULT * height_mult
         panel_h = title_h * 1.1
-        title_tex, title_rect = god.assets.font.get_texture_and_rect(
+        title_tex, title_rect = god.font.get_texture_and_rect(
             title,
             "white",
             title_h,

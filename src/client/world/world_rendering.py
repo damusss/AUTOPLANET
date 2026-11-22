@@ -117,6 +117,22 @@ class WorldRendering:
             ),
             flip_x=player.vel.x < 0,
         )
+
+        if player.pet is not None:
+            pet = player.pet
+            pet_texture = god.assets.item_texs[pet.pet_od.name_id]
+            pet_texture.draw(
+                None,
+                god.camera.rect_to_screen(
+                    (
+                        pet.pos
+                        - pygame.Vector2(constants.PET_SIZE, constants.PET_SIZE) / 2,
+                        (constants.PET_SIZE,) * 2,
+                    )
+                ),
+                flip_x=pet.direction != -1,
+            )
+
         if len(god.world.other_players) > 0:
             col = pygame.Color(
                 constants.PLAYER_NAME_UI_COLOR
@@ -131,7 +147,7 @@ class WorldRendering:
     def render_player_name(self, player: PlayerLike, col):
         col.a = constants.PLAYER_NAME_UI_ALPHA
         name = player.name if player != god.player else god.client.name
-        name_tex = god.assets.font.get_texture(name)
+        name_tex = god.font.get_texture(name)[0]
         midbottom = pygame.Vector2(player.pos.x, player.pos.y - 0.5 - 0.08)
         name_rect = pygame.FRect(
             0,
@@ -216,20 +232,27 @@ class WorldRendering:
             god.assets.light_tex.alpha = light.intensity
             god.assets.light_tex.color = light.color
             pos = light.world_pos
+            radius_mult = 1
+            pet = None
             if light.world_pos == "player":
                 pos = god.player.pos
+                pet = god.player.pet
             elif isinstance(pos, str) and pos.startswith("other_player_"):
                 player_id = int(pos.split("_")[-1])
                 if player_id in god.world.other_players:
-                    pos = god.world.other_players[player_id].pos
+                    other_player = god.world.other_players[player_id]
+                    pos = other_player.pos
+                    pet = other_player.pet
                 else:
                     continue
+            if pet is not None and pet.pet_od == ItemOD.objects.pet_lamp:
+                radius_mult = constants.LAMP_PET_RADIUS_MULT
             god.assets.light_tex.draw(
                 None,
                 god.camera.rect_to_screen(
                     (
-                        pos - pygame.Vector2(light.radius, light.radius),
-                        (light.radius * 2,) * 2,
+                        pos - pygame.Vector2(light.radius*radius_mult, light.radius*radius_mult),
+                        (light.radius*radius_mult * 2,) * 2,
                     )
                 ),
             )

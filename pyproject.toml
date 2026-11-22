@@ -1,0 +1,8 @@
+[project]
+requires-python = ">=3.14"
+dependencies = [
+    "pygame-ce>=2.5.8", # https://github.com/damusss/pygame-ce/tree/Renderer-geometry
+    "noise>=1.2.2",
+    "psutil>=7.2.2",
+    "setuptools>=84.2.1",
+]

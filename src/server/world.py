@@ -9,7 +9,7 @@ from src.timerc import timerc
 from src.server import terrain
 from src.server import building as building_def
 from src.server import buildings
-from src.object_data import TileOD, BuildingOD, ItemOD, VegetationOD
+from src.object_data import TileOD, BuildingOD, ItemOD, VegetationOD, DummyOD
 from src.server.drop import Drop
 from src.server.mold import MoldSystem
 from src.server.chunk import Chunk
@@ -38,6 +38,7 @@ class World:
         self.disrupt_alerted_plants = set()
         self.research: Research = Research()
         self.mold: MoldSystem = MoldSystem()
+        self.dummy_od: DummyOD = DummyOD.objects.dummy
         timerc.add(constants.DISPLAY_FPS_COOLDOWN, self.display_fps)
         shared.time_get_ticks = self.get_ticks
         building_def.EnergyConn_t = EnergyConn
@@ -82,7 +83,7 @@ class World:
             )
         else:
             player.config_clipboard = None
-        player.client.conn.mail(
+        player.client.mail(
             constants.MAIL_UPDATE_CONFIG_CLIPBOARD,
             clipboard=player.config_clipboard.get_client_data()
             if player.config_clipboard is not None
@@ -103,6 +104,21 @@ class World:
         self.buildings[player.raycast.data[0]].ext.on_client_config(
             player.config_clipboard.mail
         )
+
+    def drop_in_building(self, player: Player, item_uid: int, amount: int):
+        item = ItemOD.get(item_uid)
+        if player.raycast is None or player.raycast.type != constants.RAYCAST_BUILDING:
+            return
+        building_id = player.raycast.data[0]
+        if building_id not in self.buildings:
+            return
+        building = self.buildings[building_id]
+        if not building.ext.in_inv.has_space(item, amount, ignore_filters=False):
+            return
+        if not player.inventory.has(item, amount):
+            return
+        building.ext.in_inv.add(item, amount)
+        player.inventory.remove(item, amount)
 
     def energy_disrupt(self, source, energy_conns: list[EnergyConn]):
         self.disrupt_alerted_buildings = set()
@@ -134,7 +150,6 @@ class World:
         return chunks
 
     def refresh_player_chunks(self, player: Player, checked_for_drops: set):
-        # collapse moving position
         visible_chunks = set()
         drops_data = []
         moving_data = {}
@@ -171,7 +186,7 @@ class World:
                     chunk.loaded_client_players.append(player)
         if len(player.client_chunks_queue) > 0:
             chunk = self.chunks[player.client_chunks_queue.popleft()]
-            player.client.conn.mail(
+            player.client.mail(
                 constants.MAIL_CHUNK_LOAD,
                 chunks={chunk.chunk_key: chunk.get_client_data()},
                 refresh=False,
@@ -181,7 +196,7 @@ class World:
             for ckey in diff:
                 self.chunks[ckey].loaded_client_players.remove(player)
                 player.client_loaded_chunks.remove(ckey)
-            player.client.conn.mail(constants.MAIL_CHUNK_UNLOAD, chunk_keys=list(diff))
+            player.client.mail(constants.MAIL_CHUNK_UNLOAD, chunk_keys=list(diff))
         return drops_data, moving_data
 
     def get_chunks_collding_rect(
@@ -227,7 +242,7 @@ class World:
         if chunk_or_key is None:
             return
         for player in chunk_or_key.loaded_client_players:
-            player.client.conn.mail(
+            player.client.mail(
                 constants.MAIL_CHUNK_LOAD,
                 chunks={chunk_or_key.chunk_key: chunk_or_key.get_client_data()},
                 refresh=True,
@@ -812,6 +827,33 @@ class World:
                     )
             return None
         if constants.RAYCASTFLAG_INFO in flag:
+            for player in self.players.values():
+                if player.pet is not None and player.pet.hitbox.collidepoint(pos):
+                    return shared.RaycastHit(
+                        chunk_key,
+                        player.pet.hitbox,
+                        constants.RAYCAST_PET,
+                        player.pet.pet_od,
+                        tile_pos,
+                        None,
+                        None,
+                    )
+                if player.raycast_hitbox.collidepoint(pos):
+                    return shared.RaycastHit(
+                        chunk_key,
+                        player.hitbox,
+                        constants.RAYCAST_PLAYER,
+                        self.dummy_od,
+                        tile_pos,
+                        None,
+                        [
+                            player.client.id,
+                            player.client.name,
+                            player.health,
+                            player.client_frame_kind,
+                            player.client_frame_index,
+                        ],
+                    )
             for moving_id in chunk.moving_building_ids:
                 if moving_id in self.buildings:
                     moving: MovingBuilding = self.buildings[moving_id]

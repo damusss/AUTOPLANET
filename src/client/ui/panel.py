@@ -1,6 +1,5 @@
 import pygame
 
-import shared
 from src import constants
 from src.client import god
 
@@ -135,8 +134,18 @@ def render_panel(
             white.draw(None, (rect.x + cs, rect.y, rect.w - cs * 2, size))
             white.draw(None, (rect.x + cs, rect.bottom - size, rect.w - cs * 2, size))
         if cs * 2 < rect.h:
-            white.draw(None, (rect.x, rect.y + cs, size, rect.h - cs * 2))
-            white.draw(None, (rect.right - size, rect.y + cs, size, rect.h - cs * 2))
+            y_add = 0
+            h_sub = 0
+            if cs == 0:
+                y_add = 1
+                h_sub = 2
+            white.draw(
+                None, (rect.x, rect.y + cs + y_add, size, rect.h - cs * 2 - h_sub)
+            )
+            white.draw(
+                None,
+                (rect.right - size, rect.y + cs + y_add, size, rect.h - cs * 2 - h_sub),
+            )
     for tex in [bg_tex, outline_tex]:
         if tex is None:
             continue

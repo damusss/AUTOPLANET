@@ -5,9 +5,12 @@ from src import constants
 from src.client import god
 from src.object_data import ResearchNodeOD, ItemOD
 from src.client.world.chunk import Chunk, BuildingDataHolder
-from src.client.world.camera import Camera
+from src.client.world.world_input import WorldInput
 from src.client.world.world_rendering import WorldRendering
 from src.client.world.player import Player, OtherPlayer
+
+
+
 
 
 class WorldState:
@@ -18,9 +21,9 @@ class WorldState:
         self.paused = False
         self.cumulative_pause_ticks = 0
         self.clock = pygame.Clock()
+        self.input = WorldInput()
         self.rendering: WorldRendering = rendering
         self.player = Player()
-        self.camera = Camera()
         self.loaded_chunks: dict[str, Chunk] = {}
         self.visible_lights = [self.player.light]
         self.no_energy_buildings: list[BuildingDataHolder] = []
@@ -31,6 +34,8 @@ class WorldState:
         self.unlocked_items: set[ItemOD] = set()
         self.researched_nodes: set[ResearchNodeOD] = set()
         self.research_progress: dict[ResearchNodeOD, int] = {}
+        self.chat_messages: list[shared.ChatMessage] = []
+        self.recent_chat_messages: list[tuple[shared.ChatMessage, int]] = []
         shared.time_get_ticks = self.get_ticks
 
     def get_ticks(self):
@@ -46,6 +51,12 @@ class WorldState:
         player = self.other_players[player_id]
         self.visible_lights.remove(player.light)
         self.other_players.pop(player_id)
+
+    def other_player_name(self, player_id, name):
+        if player_id not in self.other_players:
+            return
+        player = self.other_players[player_id]
+        player.name = name
 
     def window_resized(self):
         self.rendering.refresh_light_textures()
@@ -87,7 +98,12 @@ class WorldState:
         god.dt = self.dt = (not self.paused) * (ms / 1000)
         self.cumulative_pause_ticks += self.paused * ms
 
-        self.camera.frame()
+        if self.recent_chat_messages:
+            _, time = self.recent_chat_messages[-1]
+            if self.get_ticks()-time >= constants.CHAT_RECENT_COOLDOWN:
+                self.recent_chat_messages.clear()
+
+        god.camera.frame(self.player.pos)
         self.player.frame()
         for other_player in self.other_players.values():
             other_player.frame()

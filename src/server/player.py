@@ -8,6 +8,7 @@ from src import constants
 from src.server import god
 from src.server import terrain
 from src.object_data import ItemOD, TileOD
+from src.server.pet import Pet
 from src.server.drop import Drop
 from src.server.inventory import Inventory
 
@@ -27,6 +28,7 @@ class Player:
         self.raycast: shared.RaycastHit | None = None
         self.inventory = Inventory(self)
         self.hotbar: list[int | None] = [None] * constants.INVENTORY_HOTBAR_SIZE
+        self.pet: Pet | None = None
         # temp
         self.hotbar[0] = ItemOD.objects.energy_plant.uid
         self.hotbar[1] = ItemOD.objects.computer.uid
@@ -64,6 +66,11 @@ class Player:
             + constants.PLAYER_HITBOX_OFFSET,
             constants.PLAYER_HITBOX,
         )
+
+    @property
+    def raycast_hitbox(self):
+        hitbox = self.hitbox
+        return pygame.FRect(hitbox.left, hitbox.top, hitbox.width, hitbox.height / 2)
 
     @property
     def break_mult(self):
@@ -115,6 +122,14 @@ class Player:
             return
         self.hotbar[i] = item_uid
         self.stats_dirty = True
+
+    def pet_dirty(self):
+        pet_slot = self.inventory.slots[constants.INVENTORY_PET_I]
+        if pet_slot.empty:
+            self.pet = None
+        else:
+            if self.pet is None or self.pet.pet_od != pet_slot.item:
+                self.pet = Pet.get_pet(self, pet_slot.item)
 
     def frame(self, rects, drops_data, moving_data):
         self.input_dir.x = pygame.math.lerp(
@@ -204,22 +219,22 @@ class Player:
             ):
                 self.damage(-constants.PLAYER_HEALTH_REGEN_AMOUNT)
 
+        if self.pet is not None:
+            self.pet.update()
+
         self.handle_mouse_input()
         self.handle_craft_queue()
 
         self.mail_physics(drops_data, moving_data)
         if self.inventory.dirty or self.stats_dirty:
+            self.pet_dirty()
             self.mail_stats()
 
     def drops_collisions(self, drops: list[Drop], update: bool, drops_data: list):
         hitbox = self.hitbox
         for drop in list(drops):
             if drop.hitbox.colliderect(hitbox):
-                not_added = self.inventory.add(drop.item, drop.amount)
-                if not_added == 0:
-                    drop.destroy()
-                else:
-                    drop.amount = not_added
+                drop.interact(self.inventory)
             if update:
                 drop.frame()
             drops_data.append(drop.get_client_data())
@@ -254,7 +269,7 @@ class Player:
                 or self.break_data.hitbox != self.raycast.hitbox
             ):
                 self.break_data = None
-                self.client.conn.mail(constants.MAIL_BREAK_START, time=None, mult=None)
+                self.client.mail(constants.MAIL_BREAK_START, time=None, mult=None)
             else:
                 if (
                     god.world.get_ticks() - self.break_start_time
@@ -279,7 +294,7 @@ class Player:
                             hand_slot.item,
                         )
                         self.break_count += 1
-                    self.client.conn.mail(
+                    self.client.mail(
                         constants.MAIL_BREAK_START, time=None, mult=None
                     )
         else:
@@ -305,7 +320,7 @@ class Player:
                 ):
                     self.break_data = self.raycast
                     self.break_start_time = god.world.get_ticks()
-                    self.client.conn.mail(
+                    self.client.mail(
                         constants.MAIL_BREAK_START, time="now", mult=self.break_mult
                     )
                 else:
@@ -370,14 +385,14 @@ class Player:
             if player is self:
                 continue
             other_player_stats[player.client.id] = {
-                "p": [round(p, constants.DIGIT_PRECISION) for p in tuple(player.pos)],
-                "v": [round(p, constants.DIGIT_PRECISION) for p in tuple(player.vel)],
-                "fk": player.client_frame_kind,
-                "fi": player.client_frame_index,
-                "bp": player.client_building_preview,
-                "ba": [
+                constants.MAILARG_POS: shared.round_vec(player.pos),
+                constants.MAILARG_VEL: shared.round_vec(player.vel),
+                constants.MAILARG_FRAME_KIND: player.client_frame_kind,
+                constants.MAILARG_FRAME_INDEX: player.client_frame_index,
+                constants.MAILARG_BUILDING_PREVIEW: player.client_building_preview,
+                constants.MAILARG_BREAK_DATA: [
                     shared.eval_delta(player.break_start_time),
-                    player.break_data.hitbox.center,
+                    shared.round_vec(player.break_data.hitbox.center),
                     player.break_data.object_data.break_time_s * player.break_mult,
                     [player.break_data.object_data.uid, player.break_data.data[0]]
                     if player.break_data.type == constants.RAYCAST_BUILDING
@@ -385,24 +400,34 @@ class Player:
                 ]
                 if player.break_data is not None
                 else None,
+                constants.MAILARG_PET: player.pet.get_client_data()
+                if player.pet
+                else None,
             }
 
-        self.client.conn.mail(
+        self.client.connection.mail(
             constants.MAIL_PLAYER_PHYSICS,
-            p=tuple(self.pos),
-            v=tuple(self.vel),
-            e=self.energy,
-            r=self.raycast.get_client_data()
-            if self.raycast and self.raycast.type != constants.RAYCAST_EMPTY
-            else None,
-            op=other_player_stats,
-            ds=drops_data,
-            ms=moving_data,
-            cq=[item.get_client_data() for item in self.craft_queue],
+            **{
+                constants.MAILARG_POS: tuple(self.pos),
+                constants.MAILARG_VEL: tuple(self.vel),
+                constants.MAILARG_ENERGY: self.energy,
+                constants.MAILARG_RAYCAST: (
+                    self.raycast.get_client_data()
+                    if self.raycast and self.raycast.type != constants.RAYCAST_EMPTY
+                    else None
+                ),
+                constants.MAILARG_OTHER_PLAYERS: other_player_stats,
+                constants.MAILARG_DROPS_DATA: drops_data,
+                constants.MAILARG_MOVING_DATA: moving_data,
+                constants.MAILARG_CRAFT_QUEUE: [
+                    item.get_client_data() for item in self.craft_queue
+                ],
+                constants.MAILARG_PET: self.pet.get_client_data() if self.pet else None,
+            },
         )
 
     def mail_stats(self):
-        self.client.conn.mail(
+        self.client.mail(
             constants.MAIL_PLAYER_STATS,
             health=self.health,
             inventory=self.inventory.get_client_data(),

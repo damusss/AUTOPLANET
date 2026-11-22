@@ -11,6 +11,7 @@ from src.object_data import ItemOD
 
 if typing.TYPE_CHECKING:
     from src.server.chunk import Chunk
+    from src.server.inventory import Inventory
 
 
 class Drop:
@@ -22,6 +23,7 @@ class Drop:
         self.amount = amount
         self.last_raycast = god.world.get_ticks()
         self.anim_offset = random.uniform(0, math.tau)
+        self.alive = True
 
     @property
     def hitbox(self):
@@ -30,6 +32,7 @@ class Drop:
         )
 
     def destroy(self):
+        self.alive = False
         try:
             self.chunk.drops.remove(self)
         except ValueError:
@@ -37,24 +40,31 @@ class Drop:
 
     def get_client_data(self):
         return [
-            round(self.pos.x, constants.DIGIT_PRECISION),
-            round(self.pos.y, constants.DIGIT_PRECISION),
+            *shared.round_vec(self.pos),
             self.item.uid,
             round(self.anim_offset, constants.DIGIT_PRECISION),
         ]
 
+    def interact(self, inventory: Inventory):
+        not_added = inventory.add(self.item, self.amount)
+        if not_added == 0:
+            self.destroy()
+        else:
+            self.amount = not_added
+
     def frame(self):
+        if not self.alive:
+            return
         if god.world.get_ticks() - self.last_raycast >= 100:
             chunk_key = shared.get_chunk_key(shared.get_chunk_pos(self.pos))
-            if chunk_key in god.world.chunks:
-                if chunk_key != self.chunk.chunk_key:
-                    try:
-                        self.chunk.drops.remove(self)
-                    except ValueError:
-                        ...
-                    new = god.world.chunks[chunk_key]
-                    new.drops.append(self)
-                    self.chunk = new
+            if chunk_key in god.world.chunks and chunk_key != self.chunk.chunk_key:
+                try:
+                    self.chunk.drops.remove(self)
+                except ValueError:
+                    ...
+                new = god.world.chunks[chunk_key]
+                new.drops.append(self)
+                self.chunk = new
         self.vel += constants.GRAVITY * god.dt
         self.pos.y += self.vel * god.dt
         hitbox = self.hitbox

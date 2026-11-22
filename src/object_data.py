@@ -455,6 +455,10 @@ class ResearchNodeOD(ObjectData, type_name="ResearchNode"):
         ITEMS_STARTER_PACK.update(all_item_names)
 
 
+class DummyOD(ObjectData, type_name="Dummy"):
+    ...
+
+
 class BigStar(ObjectSingleton):
     size_range: tuple[float, float]
     dust_scale: float

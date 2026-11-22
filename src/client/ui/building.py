@@ -59,7 +59,7 @@ class BuildingInterface:
 
     def render_energy_status(self, bottom, cont: pygame.Rect):
         text_h = cont.w * constants.UI_INVENTORY_TEXT_H_MULT
-        energy_tex, energy_rect = god.assets.font.get_texture_and_rect(
+        energy_tex, energy_rect = god.font.get_texture_and_rect(
             "Has energy" if self.building_data.has_energy else "No energy",
             constants.GREEN_GOOD
             if self.building_data.has_energy
@@ -70,7 +70,7 @@ class BuildingInterface:
         bottom = energy_rect.bottom + self.b
         energy_tex.draw(None, energy_rect)
         if self.building_data.moldy:
-            mold_tex, mold_rect = god.assets.font.get_texture_and_rect(
+            mold_tex, mold_rect = god.font.get_texture_and_rect(
                 "Moldy", constants.RED_BAD, text_h
             )
             mold_rect = mold_rect.move_to(midtop=(cont.centerx, bottom + self.b))
@@ -78,7 +78,9 @@ class BuildingInterface:
             mold_tex.draw(None, mold_rect)
         return bottom
 
-    def render_icon_progress(self, icon, rect, progress_active, start_time, time_s, mult_override=None):
+    def render_icon_progress(
+        self, icon, rect, progress_active, start_time, time_s, mult_override=None
+    ):
         icon.alpha = constants.UI_INTERFACE_ICON_ALPHA
         icon.draw(None, rect)
         icon.alpha = constants.OPAQUE
@@ -138,7 +140,7 @@ class BuildingInterface:
         self.refresh_inventories_data(base_data, building_data)
 
     def unsubscribe(self):
-        god.client.conn.mail(
+        god.client.mail(
             constants.MAIL_BUILDING_INTERACT,
             building_id=self.building_data.id,
             unsubscribe=True,
@@ -211,14 +213,14 @@ class ItemSelectionExtension:
                 god.ui.overlay_menu_func = None
             if self.delete_btn.clicked(event):
                 god.ui.overlay_menu_func = None
-                god.client.conn.mail(
+                god.client.mail(
                     constants.MAIL_BUILDING_CONFIG,
                     building_id=self.parent.building_data.id,
                     **self.get_config_func(None),
                 )
             for slot in self.item_slots:
                 if slot.hitbox.collidepoint(event.pos):
-                    god.client.conn.mail(
+                    god.client.mail(
                         constants.MAIL_BUILDING_CONFIG,
                         building_id=self.parent.building_data.id,
                         **self.get_config_func(slot.item),

@@ -1,4 +1,5 @@
 import os
+import json
 
 import pygame
 
@@ -15,13 +16,31 @@ else:
 
 class FontHandler:
     def __init__(self, renderer):
+        god.font = self
         self.renderer = renderer
         self.font = pygame.Font("assets/fonts/pixelalien.ttf", constants.FONT_MIN_SIZE)
         self.font.align = pygame.FONT_CENTER
         self.cached_simple_textures = {}
+        self.charset: dict[str, int] = {}
+        with open("assets/fonts/pixelalien-charset.json", "r", encoding="utf-8") as charset_file:
+            charset = json.load(charset_file)
+            for char in charset:
+                self.charset[char] = self.font.metrics(char)[0][4]
+
+    def sanitize_text(self, text: str):
+        sanitized = []
+        for char in text:
+            if char in self.charset:
+                sanitized.append(char)
+        return "".join(sanitized)
+
+    def get_char_width(self, char: str, ui_height):
+        if char not in self.charset:
+            return None
+        return self.charset[char]*(ui_height/self.font.point_size)
 
     def resize_wraplength(self, wraplength, text_height):
-        return wraplength * (self.font.get_height() / text_height)
+        return wraplength * (self.font.point_size / text_height)
 
     def get_texture(self, text, color=None, wraplength=0) -> tuple[Texture, int]:
         key = f"{text}_{self.font.outline}_{wraplength}"
@@ -38,7 +57,7 @@ class FontHandler:
             self.cached_simple_textures[key] = tex
         tex = self.cached_simple_textures[key]
         tex.color = color if color else (255, 255, 255)
-        return tex, int(tex.height / self.font.get_height())
+        return tex, int(tex.height / self.font.point_size)
 
     def get_texture_and_rect(
         self, text, color, ui_height, ui_wraplength=0
