@@ -1,17 +1,10 @@
 import pygame
 
-from src import shared
-from src import constants
 from src.client import god
-from src.object_data import BuildingOD
-
-
-
-
 
 class Input:
     def __init__(self):
-        god.user_input = self
+        god.input = self
 
         self.mouse_screen = pygame.Vector2()
         self.mouse_world = pygame.Vector2()

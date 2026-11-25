@@ -1,7 +1,12 @@
 import pygame
 
+from src import shared
+from src import constants
+from src.client import god
+
 class MainMenuInput:
-    def __init__(self): ...
+    def __init__(self):
+        god.main_menu_input = self
 
     def event_mousewheel(self, event: pygame.Event): ...
 
@@ -14,15 +19,3 @@ class MainMenuInput:
     def event_keydown(self, event: pygame.Event): ...
 
     def frame(self, screen_delta, mouse_difference: bool): ...
-
-class MainMenuState:
-    def __init__(self):
-        self.input = MainMenuInput()
-
-    def enter(self): ...
-
-    def frame(self): ...
-
-    def event(self, e): ...
-
-    def window_resized(self): ...

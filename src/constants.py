@@ -1,5 +1,6 @@
 import pygame
 import string
+import typing
 
 # connection
 MULTIPLAYER = False
@@ -28,6 +29,10 @@ CLIENT_TIMEOUT = 10
 
 CLIENT_NAME_MAX_LENGTH = 100
 
+CLIENT_MAX_LINE_BYTES = 4096
+CLIENT_MAX_MESSAGES_PER_FRAME = 32
+CLIENT_MAX_BUFFER_BYTES = CLIENT_MAX_LINE_BYTES * 8
+
 # camera
 UNIT_DIV = 30
 ZOOM_CLAMP = (0.4, 4)
@@ -36,7 +41,8 @@ CAMERA_LIMIT_DIV = 3
 RESEARCH_ZOOM_CLAMP = (0.5, 2)
 
 # physics
-CLIENT_FPS = 244
+CLIENT_WORLD_FPS = 244
+CLIENT_MAIN_MENU_FPS = 120
 SERVER_FPS = 144
 
 GRAVITY = 9.81 * 5
@@ -77,10 +83,31 @@ SAFE_FALL_VEL = 25
 FALL_DAMAGE = 10
 FALL_DAMAGE_PER_TILE = 1
 
+PLAYER_IDLE = "idle"
+PLAYER_RUN = "run"
+
 IDLE_FRAME_SPEED = 0.35
 RUN_FRAME_SPEED = 0.1
 
+PLAYER_HAND_OFFSET = {
+    PLAYER_IDLE: (4.5/16, 4.5/16),
+    PLAYER_RUN: (0.5/16, 4.5/16),
+}
+PLAYER_HAND_OFFSET_LEFT = {
+    PLAYER_IDLE: (-4.5/16, 4.5/16),
+    PLAYER_RUN: (-0.5/16, 4.5/16),
+}
+PLAYER_HAND_SIZE = (0.4, 0.4)
+
 REITERATE_BREAK_TIME_MULT = 0.5
+
+NOT_ADMIN = "not"
+SELF_ADMIN = "self"
+SELF_AND_BELOW_ADMIN = "self_below"
+FULL_ADMIN = "full"
+MAIN_ADMIN = "main"
+
+SELF_TAG = "self"
 
 # pet
 PET_SIZE = 0.45
@@ -90,7 +117,7 @@ PET_RUSH_SPEED = 8
 PET_ANIM_TIME_MULT = 1 / 150
 
 LAMP_PET_RADIUS_MULT = 1.7
-COLLECTOR_PET_RADIUS = 5
+COLLECTOR_PET_RADIUS = 6
 COLLECTOR_PET_REACH_SPEED = 6
 
 # inventory
@@ -256,8 +283,7 @@ CHAT_MESSAGE_LOG = "log"
 
 CHAT_RECENT_COOLDOWN = 6000
 CHAT_RECENT_FADE_COOLDOWN = 1000
-CHAT_RECENT_OPAQUE_COOLDOWN = CHAT_RECENT_COOLDOWN-CHAT_RECENT_FADE_COOLDOWN
-
+CHAT_RECENT_OPAQUE_COOLDOWN = CHAT_RECENT_COOLDOWN - CHAT_RECENT_FADE_COOLDOWN
 
 # ui generic
 DOUBLE_CLICK_TIME = 0.3
@@ -335,6 +361,9 @@ CHAT_SELF_COLOR = "#00DD93"
 CHAT_OTHER_PLAYER_COLOR = "#9D5CFF"
 CHAT_SERVER_COLOR = GRAY_LOG
 CHAT_PREFIX_DIVIDER_COLOR = GRAY_LOG
+CHAT_COMMAND_ARGS_COLOR = LIGHT_GREEN
+CHAT_COMMAND_COLOR = "#00CCFF"
+
 
 CHAT_MESSAGE_COLORS = {
     CHAT_MESSAGE_USER: "white",
@@ -558,8 +587,7 @@ RESEARCH_TREE_LAYOUT = [
 ]
 RESEARCH_TREE_BIGGEST_VERTICAL_AMOUNT = 0
 for horizontal_layer in RESEARCH_TREE_LAYOUT:
-    if len(horizontal_layer) > RESEARCH_TREE_BIGGEST_VERTICAL_AMOUNT:
-        RESEARCH_TREE_BIGGEST_VERTICAL_AMOUNT = len(horizontal_layer)
+    RESEARCH_TREE_BIGGEST_VERTICAL_AMOUNT = max(RESEARCH_TREE_BIGGEST_VERTICAL_AMOUNT, len(horizontal_layer))
 
 
 # rendering
@@ -591,27 +619,178 @@ MAILARG_FRAME_KIND = "fk"
 MAILARG_FRAME_INDEX = "fi"
 MAILARG_BUILDING_PREVIEW = "bp"
 MAILARG_BREAK_DATA = "ba"
+MAILARG_HAND_UID = "h"
+MAILARG_MOUSE_WORLD = "mw"
 
 
-def _mail_id() -> int:
+MAILCONFIG_REQUIRED_FIELDS: dict[int, tuple[str, ...]] = {}
+MAILCONFIG_FIELD_VALIDATORS: dict[int, dict[str, typing.Callable | None] | None] = {}
+MAILCONFIG_ALLOWED_CLIENT_TO_SERVER: set[int] = set()
+MAILCONFIG_RESERVED_FIELD_NAMES = (
+    "type",
+    "client_id",
+    "data",
+    "compare",
+    "missing_fields",
+    "mailarg",
+)
+
+
+def _mail_id(
+    fields: dict[str, typing.Callable | None] | set[str] | None = None,
+    cts: bool = False,
+) -> int:
+    no_validators = False
+    if fields is None:
+        no_validators = True
+        fields = {}
+    elif isinstance(fields, set):
+        no_validators = True
+        fields = dict.fromkeys(fields, None)
+
+    required_fields = tuple(fields.keys())
+    if any(field in MAILCONFIG_RESERVED_FIELD_NAMES for field in required_fields):
+        raise ValueError(
+            f"Required fields for mail {required_fields} contain reserved names"
+        )
+
     _mail_id._id += 1
-    return _mail_id._id
+    _id = _mail_id._id
+
+    MAILCONFIG_REQUIRED_FIELDS[_id] = required_fields
+    if no_validators:
+        MAILCONFIG_FIELD_VALIDATORS[_id] = None
+    else:
+        MAILCONFIG_FIELD_VALIDATORS[_id] = fields
+    if cts:
+        MAILCONFIG_ALLOWED_CLIENT_TO_SERVER.add(_id)
+
+    return _id
 
 
 _mail_id._id = 0
 
-MAIL_ABORT = _mail_id(), ()
-MAIL_HEARTBEAT = _mail_id(), ()
-MAIL_CONNECT = _mail_id(), ()
-MAIL_CONNECTION_ACCEPTED = _mail_id(), ("other_players",)
-MAIL_DISCONNECT = _mail_id(), ()
-MAIL_FORCE_DISCONNECT = _mail_id(), ()
-MAIL_NAME = _mail_id(), ("name",)
-MAIL_CONFIRM_NAME = _mail_id(), ("name",)
-MAIL_OTHER_PLAYER_NAME = _mail_id(), ("player_id", "name")
-MAIL_PLAYER_PHYSICS = (
-    _mail_id(),
-    (
+
+def validate_int(
+    min_inclusive: int | None = None, max_inclusive: int | None = None, none=False
+):
+    def validator(value):
+        if none and value is None:
+            return True
+        if type(value) is not int:
+            return False
+        if min_inclusive is not None and value < min_inclusive:
+            return False
+        if max_inclusive is not None and value > max_inclusive:
+            return False
+        return True
+
+    return validator
+
+
+def validate_bool(value):
+    return type(value) is bool
+
+
+def validate_str(exact_length: int | None = None, none: bool = False):
+    def validator(value):
+        if none and value is None:
+            return True
+        if type(value) is not str:
+            return False
+        if exact_length is not None and len(value) != exact_length:
+            return False
+        return True
+
+    return validator
+
+
+def validate_float(
+    min_inclusive: float | None = None, max_inclusive: float | None = None
+):
+    def validator(value):
+        if not isinstance(value, float):
+            return False
+        if min_inclusive is not None and value < min_inclusive:
+            return False
+        if max_inclusive is not None and value > max_inclusive:
+            return False
+        return True
+
+    return validator
+
+
+def validate_vec(
+    min_inclusive: float | None = None, max_inclusive: float | None = None
+):
+    def validator(value):
+        if type(value) is not list:
+            return False
+        for v in value:
+            if not isinstance(v, float):
+                return False
+            if min_inclusive is not None and v < min_inclusive:
+                return False
+            if max_inclusive is not None and v > max_inclusive:
+                return False
+            return True
+
+    return validator
+
+
+def validate_options(*options):
+    def validator(value):
+        return value in options
+
+    return validator
+
+
+def validate_dict(fields: dict[str, typing.Callable | None]):
+    def validator(value):
+        if not isinstance(value, dict):
+            return False
+        for name, field_validator in fields.items():
+            if name not in value:
+                return False
+            if not field_validator(value[name]):
+                return False
+        return True
+
+    return validator
+
+
+# mail:connection
+MAIL_ABORT = _mail_id(cts=True)
+MAIL_HEARTBEAT = _mail_id({"local_client_id": validate_int(-1, None)}, cts=True)
+MAIL_CONNECT = _mail_id(cts=True)
+MAIL_DISCONNECT = _mail_id(cts=True)
+MAIL_NAME = _mail_id({"name": validate_str()}, cts=True)
+
+MAIL_CONNECTION_ACCEPTED = _mail_id({"other_players"})
+MAIL_FORCE_DISCONNECT = _mail_id()
+MAIL_CONFIRM_NAME = _mail_id({"name"})
+MAIL_OTHER_PLAYER_NAME = _mail_id({"player_id", "name"})
+MAIL_OTHER_PLAYER_CONNECT = _mail_id({"player_id", "pos"})
+MAIL_OTHER_PLAYER_DISCONNECT = _mail_id({"player_id"})
+
+# mail:state/input
+MAIL_INPUT_DIR = _mail_id({"dir": validate_vec(-1, 1)}, cts=True)
+MAIL_INPUT_EVENT = _mail_id(
+    {"input_type": validate_int(0, None), "button": validate_int(0, 255)}, cts=True
+)
+MAIL_MOUSE_POS = _mail_id({"pos": validate_vec()}, cts=True)
+MAIL_ANIMATION_UPDATE = _mail_id(
+    {
+        "frame_kind": validate_options(PLAYER_IDLE, PLAYER_RUN),
+        "frame_index": validate_int(0, None),
+    },
+    cts=True,
+)
+
+MAIL_PLAYER_STATS = _mail_id({"health"})
+MAIL_BREAK_START = _mail_id({"time", "mult"})
+MAIL_PLAYER_PHYSICS = _mail_id(
+    {
         MAILARG_POS,
         MAILARG_VEL,
         MAILARG_PET,
@@ -621,42 +800,92 @@ MAIL_PLAYER_PHYSICS = (
         MAILARG_MOVING_DATA,
         MAILARG_CRAFT_QUEUE,
         MAILARG_OTHER_PLAYERS,
-    ),
+    }
 )
-MAIL_PLAYER_STATS = _mail_id(), ("health", "inventory", "hotbar")
-MAIL_OTHER_PLAYER_CONNECT = _mail_id(), ("player_id", "pos", "name")
-MAIL_OTHER_PLAYER_DISCONNECT = _mail_id(), ("player_id",)
-MAIL_ANIMATION_UPDATE = _mail_id(), ("frame_kind", "frame_index")
-MAIL_CHUNK_LOAD = _mail_id(), ("chunks", "refresh")
-MAIL_CHUNK_UNLOAD = _mail_id(), ("chunk_keys",)
-MAIL_INPUT_DIR = _mail_id(), ("dir",)
-MAIL_INPUT_EVENT = _mail_id(), ("input_type", "button")
-MAIL_MOUSE_POS = _mail_id(), ("pos",)
-MAIL_BREAK_START = _mail_id(), ("time", "mult")
-MAIL_INVENTORY_ACTION = _mail_id(), ("action", "source", "dest", "amount")
-MAIL_CRAFT_REQUEST = _mail_id(), ("item_uid",)
-MAIL_BUILDING_AVAILABLE = _mail_id(), ("building_uid", "pos")
-MAIL_BUILDING_AVAILABLE_RESPONSE = _mail_id(), ("available",)
-MAIL_PLACE_BUILDING = _mail_id(), ("building_uid", "pos")
-MAIL_BUILDING_INTERACT = _mail_id(), ("building_id", "unsubscribe")
-MAIL_REFRESH_BUILDING_INTERACT = _mail_id(), ("broken", "base_data", "building_data")
-MAIL_BOT_TRAJECTORY = _mail_id(), ("bot_id", "target_id", "kind")
-MAIL_BUILDING_CONFIG = _mail_id(), ("building_id",)
-MAIL_TOGGLE_PAUSE = _mail_id(), ()
-MAIL_PAUSE_STATUS = _mail_id(), ("paused",)
-MAIL_COPY_CONFIG = _mail_id(), ("reset",)
-MAIL_PASTE_CONFIG = _mail_id(), ()
-MAIL_UPDATE_CONFIG_CLIPBOARD = _mail_id(), ("clipboard",)
-MAIL_HOTBAR_ACTION = _mail_id(), ("i", "item_uid")
-MAIL_UPDATE_RESEARCH = (
-    _mail_id(),
-    ("unlocked_items_uids", "researched_nodes_uids", "research_progress"),
+
+# mail:world
+MAIL_CHUNK_LOAD = _mail_id({"chunks", "refresh"})
+MAIL_CHUNK_UNLOAD = _mail_id({"chunk_keys"})
+
+# mail:inventory
+MAIL_INVENTORY_ACTION = _mail_id(
+    {
+        "action": validate_options(
+            INVENTORY_ACTION_DROP,
+            INVENTORY_ACTION_MOVE,
+            INVENTORY_ACTION_SWAP,
+            INVENTORY_ACTION_CONCENTRATE,
+        ),
+        "source": validate_dict(
+            {"cont": validate_str(), "slot": validate_int(0, None, none=True)}
+        ),
+        "dest": validate_dict(
+            {"cont": validate_str(), "slot": validate_int(0, None, none=True)}
+        ),
+        "amount": validate_int(none=True),
+    },
+    cts=True,
 )
-MAIL_UPDATE_RESEARCH_PROGRESS = _mail_id(), ("node_uid", "progress")
-MAIL_SUBSCRIBE_RESEARCH = _mail_id(), ("unsubscribe",)
-MAIL_DROP_IN_BUILDING = _mail_id(), ("item_uid", "amount")
-MAIL_NEW_MESSAGE = _mail_id(), ("message",)
-MAIL_SEND_MESSAGE = _mail_id(), ("message", )
+MAIL_CRAFT_REQUEST = _mail_id({"item_uid": validate_int(0, None)}, cts=True)
+MAIL_HOTBAR_ACTION = _mail_id(
+    {
+        "i": validate_int(0, INVENTORY_HOTBAR_SIZE - 1),
+        "item_uid": validate_int(0, None, none=True),
+    },
+    cts=True,
+)
+
+MAIL_INVENTORY = _mail_id({"inventory", "hotbar"})
+
+# mail:building
+MAIL_BUILDING_AVAILABLE = _mail_id(
+    {"building_uid": validate_int(0, None), "pos": validate_vec()}, cts=True
+)
+MAIL_PLACE_BUILDING = _mail_id(
+    {"building_uid": validate_int(0, None), "pos": validate_vec()}, cts=True
+)
+MAIL_DROP_IN_BUILDING = _mail_id(
+    {"item_uid": validate_int(0, None), "amount": validate_int(0, None)}, cts=True
+)
+MAIL_BUILDING_INTERACT = _mail_id(
+    {"building_id": validate_str(BUILDING_ID_LEN), "unsubscribe": validate_bool},
+    cts=True,
+)
+MAIL_BOT_TRAJECTORY = _mail_id(
+    {
+        "bot_id": validate_str(BUILDING_ID_LEN),
+        "target_id": validate_str(BUILDING_ID_LEN, none=True),
+        "kind": validate_options(INVENTORY_KIND_INPUT, INVENTORY_KIND_OUTPUT),
+    },
+    cts=True,
+)
+MAIL_BUILDING_CONFIG = _mail_id(
+    {"building_id": validate_str(BUILDING_ID_LEN)}, cts=True
+)
+MAIL_COPY_CONFIG = _mail_id({"reset": validate_bool}, cts=True)
+MAIL_PASTE_CONFIG = _mail_id(cts=True)
+
+MAIL_BUILDING_AVAILABLE_RESPONSE = _mail_id({"available"})
+MAIL_REFRESH_BUILDING_INTERACT = _mail_id({"broken", "base_data", "building_data"})
+MAIL_UPDATE_CONFIG_CLIPBOARD = _mail_id({"clipboard"})
+
+# mail:research
+MAIL_SUBSCRIBE_RESEARCH = _mail_id({"unsubscribe": validate_bool}, cts=True)
+
+MAIL_UPDATE_RESEARCH = _mail_id(
+    {"unlocked_items_uids", "researched_nodes_uids", "research_progress"}
+)
+MAIL_UPDATE_RESEARCH_PROGRESS = _mail_id({"node_uid", "progress"})
+
+# mail:chat
+MAIL_SEND_MESSAGE = _mail_id({"message": validate_str()}, cts=True)
+
+MAIL_NEW_MESSAGE = _mail_id({"message"})
+
+# mail:server state
+MAIL_TOGGLE_PAUSE = _mail_id(cts=True)
+
+MAIL_PAUSE_STATUS = _mail_id({"paused"})
 
 # python
 JSON_SEPS = (",", ":")

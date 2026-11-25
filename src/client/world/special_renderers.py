@@ -55,7 +55,7 @@ class SpecialCrafterRenderer(SpecialBuildingRenderer, name_id="crafter"):
         if info["recipe_uid"] is not None:
             self.item_surf = god.assets.items[ItemOD.get(info["recipe_uid"]).name_id]
             self.animation_tex = Texture.from_surface(
-                god.rendering.renderer, self.item_surf
+                god.world_rendering.renderer, self.item_surf
             )
         self.work_start_time = shared.eval_delta(info["work_start_time"])
         self.nozzle_pos = pygame.Vector2()

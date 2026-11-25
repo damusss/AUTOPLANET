@@ -19,7 +19,7 @@ class IconButton:
     def render(self, rect: pygame.Rect):
         self.hitbox = rect
         cs = self.corner_size
-        hover = rect.collidepoint(god.user_input.mouse_screen)
+        hover = rect.collidepoint(god.input.mouse_screen)
         if isinstance(self.corner_size, str):
             cs = min(self.hitbox.w, self.hitbox.h) * float(self.corner_size)
         render_panel(

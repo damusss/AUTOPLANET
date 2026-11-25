@@ -6,7 +6,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import BuildingOD, ItemOD, DummyOD
-from src.client.ui.panel import render_panel_bg
+from src.client.world.ui.panel import render_panel_bg
 
 if constants.NEW_RENDER:
     from pygame._render import Renderer
@@ -38,13 +38,13 @@ class CameraUI:
             if other_player.break_data is not None:
                 self.render_break_anim(*other_player.break_data)
         self.render_building_warnings()
-        if god.rendering.energy_debug or god.rendering.auto_energy_debug:
+        if god.world_rendering.energy_debug or god.world_rendering.auto_energy_debug:
             self.render_energy_debug()
-        if god.rendering.computer_debug or god.rendering.auto_computer_debug:
+        if god.world_rendering.computer_debug or god.world_rendering.auto_computer_debug:
             self.render_computer_debug()
-        if god.rendering.potential_debug:
+        if god.world_rendering.potential_debug:
             self.render_potential_debug()
-        if god.rendering.sanitizer_debug or god.rendering.auto_sanitizer_debug:
+        if god.world_rendering.sanitizer_debug or god.world_rendering.auto_sanitizer_debug:
             self.render_sanitizer_debug()
 
     def render_break_anim(self, start_time, center, break_time_s, building_data):
@@ -103,7 +103,7 @@ class CameraUI:
             plug_icon.draw(None, god.camera.rect_to_screen(right_rect))
 
     def render_energy_debug(self):
-        self.renderer.target = god.rendering.energy_debug_overlay_texture
+        self.renderer.target = god.world_rendering.energy_debug_overlay_texture
         self.renderer.draw_color = 0
         self.renderer.clear()
         with_energy_data = []
@@ -137,7 +137,7 @@ class CameraUI:
             tex.color = constants.ENERGY_DEBUG_COLOR
             tex.draw(None, rect)
         self.renderer.target = None
-        god.rendering.energy_debug_overlay_texture.draw(None, god.windowing.viewport)
+        god.world_rendering.energy_debug_overlay_texture.draw(None, god.windowing.viewport)
         for (a, b), has_energy in conns.items():
             self.renderer.draw_color = (
                 constants.ENERGY_DEBUG_COLOR
@@ -209,11 +209,11 @@ class CameraUI:
                     self.render_raycast()
             if god.player.edit_trajectory_bot is not None:
                 self.render_edit_trajectory()
-        if god.rendering.trajectory_debug:
+        if god.world_rendering.trajectory_debug:
             self.render_trajectory_debug()
         if god.player.building_preview is not None:
             self.render_building_preview(
-                god.user_input.mouse_world,
+                god.input.mouse_world,
                 god.player.building_preview,
                 god.player.building_available,
             )
@@ -282,7 +282,7 @@ class CameraUI:
             return
         available = god.player.edit_trajectory_validate_hover()
         if available is not None:
-            god.rendering.edit_trajectory_hover_available = available
+            god.world_rendering.edit_trajectory_hover_available = available
             other_anim = 0
             if god.player.raycast.data[0] in god.world.bots_anim_offset:
                 other_anim = shared.get_float_anim(
@@ -320,12 +320,12 @@ class CameraUI:
                 tex.draw(None, god.camera.rect_to_screen(box))
         if len(points) == 2:
             dist = pygame.Vector2(points[0]).distance_to(points[1])
-            god.rendering.edit_trajectory_too_far_units = None
+            god.world_rendering.edit_trajectory_too_far_units = None
             if dist > constants.BOT_TRAJECTORY_MAX_SIZE:
-                god.rendering.edit_trajectory_too_far_units = round(
+                god.world_rendering.edit_trajectory_too_far_units = round(
                     dist - constants.BOT_TRAJECTORY_MAX_SIZE, 1
                 )
-            if not god.rendering.trajectory_debug:
+            if not god.world_rendering.trajectory_debug:
                 self.render_trajectory_line(*points)
 
     def render_trajectory_line(self, a, b):

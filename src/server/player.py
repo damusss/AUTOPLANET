@@ -43,9 +43,10 @@ class Player:
         self.last_regen = 0
         self.fall_vel = 0
         self.pos_when_terminal_vel = None
+        self.admin_status = constants.FULL_ADMIN # manage this
 
         self.stats_dirty = True
-        self.client_frame_kind = "idle"
+        self.client_frame_kind = constants.PLAYER_IDLE
         self.client_frame_index = 0
         self.client_loaded_chunks = set()
         self.client_input_dir = pygame.Vector2()
@@ -55,6 +56,10 @@ class Player:
         self.client_building_preview = None
         self.client_building_preview_clear_after = 1
         self.client_subscribed_building: "StaticBuilding|MovingBuilding|None" = None
+
+    @property
+    def name(self):
+        return self.client.name
 
     @property
     def hitbox(self):
@@ -80,12 +85,12 @@ class Player:
     def raycast_flag(self):
         if self.client_building_preview is not None:
             return constants.RAYCASTFLAG_INFO
-        hand_slot = self.inventory.slots[constants.INVENTORY_HAND_I]
+        hand_slot = self.inventory.hand_slot
         if not hand_slot.empty and hand_slot.item == ItemOD.objects.mold_spray:
             return constants.RAYCASTFLAG_ALL_INFO
         return constants.RAYCASTFLAG_INFO
 
-    def damage(self, damage):
+    def modify_health(self, damage):
         self.health = pygame.math.clamp(
             self.health - damage,
             0,
@@ -101,8 +106,10 @@ class Player:
                 return
         self.craft_queue.append(shared.CraftQueueItem(item, amount, phantom))
 
-    def try_craft_item(self, item_uid):
-        item = ItemOD.get(item_uid)
+    def try_craft_item(self, craft_item_uid):
+        if not ItemOD.exists(craft_item_uid):
+            return
+        item = ItemOD.get(craft_item_uid)
         status = shared.craft_availability_status(item, self.inventory.count)
         if status.availability not in [
             constants.CRAFT_READY,
@@ -116,6 +123,8 @@ class Player:
         self.add_to_craft_queue(item, 1, False)
 
     def client_hotbar_action(self, i, item_uid):
+        if not ItemOD.exists(item_uid):
+            return
         if i >= len(self.hotbar) or (
             item_uid is not None and self.inventory.count(ItemOD.get(item_uid)) < 1
         ):
@@ -196,7 +205,7 @@ class Player:
                 fell_tiles = 0
                 if self.pos_when_terminal_vel is not None:
                     fell_tiles = round(self.pos.y - self.pos_when_terminal_vel)
-                self.damage(
+                self.modify_health(
                     fell_tiles * constants.FALL_DAMAGE_PER_TILE
                     + constants.FALL_DAMAGE
                     * (
@@ -217,7 +226,7 @@ class Player:
                 god.world.get_ticks() - self.last_regen
                 >= constants.PLAYER_HEALTH_REGEN_COOLDOWN
             ):
-                self.damage(-constants.PLAYER_HEALTH_REGEN_AMOUNT)
+                self.modify_health(-constants.PLAYER_HEALTH_REGEN_AMOUNT)
 
         if self.pet is not None:
             self.pet.update()
@@ -226,8 +235,10 @@ class Player:
         self.handle_craft_queue()
 
         self.mail_physics(drops_data, moving_data)
-        if self.inventory.dirty or self.stats_dirty:
+        if self.inventory.dirty:
             self.pet_dirty()
+            self.mail_inventory()
+        if self.stats_dirty:
             self.mail_stats()
 
     def drops_collisions(self, drops: list[Drop], update: bool, drops_data: list):
@@ -275,7 +286,7 @@ class Player:
                     god.world.get_ticks() - self.break_start_time
                     >= self.break_data.object_data.break_time_s * 1000 * self.break_mult
                 ):
-                    hand_slot = self.inventory.slots[constants.INVENTORY_HAND_I]
+                    hand_slot = self.inventory.hand_slot
                     if (
                         not hand_slot.empty
                         and hand_slot.item == ItemOD.objects.mold_spray
@@ -312,9 +323,7 @@ class Player:
                     and hasattr(self.raycast.object_data, "break_requirements")
                     and (
                         self.raycast.object_data.break_requirements is None
-                        or self.inventory.slots[
-                            constants.INVENTORY_HAND_I
-                        ].contains_any(self.raycast.object_data.break_requirements, 1)
+                        or self.inventory.hand_slot.contains_any(self.raycast.object_data.break_requirements, 1)
                     )
                     and self.raycast.object_data.break_time_s > 0
                 ):
@@ -332,7 +341,7 @@ class Player:
                             god.world.get_ticks() - self.last_mold_damage
                             >= constants.MOLD_BREAK_DAMAGE_COOLDOWN
                         ):
-                            self.damage(constants.MOLD_BREAK_DAMAGE)
+                            self.modify_health(constants.MOLD_BREAK_DAMAGE)
                             self.last_mold_damage = god.world.get_ticks()
 
     def collisions_x(self, rects: list[pygame.FRect]):
@@ -384,6 +393,7 @@ class Player:
         for player in god.server.world.players.values():
             if player is self:
                 continue
+            hand_slot = player.inventory.hand_slot
             other_player_stats[player.client.id] = {
                 constants.MAILARG_POS: shared.round_vec(player.pos),
                 constants.MAILARG_VEL: shared.round_vec(player.vel),
@@ -403,11 +413,13 @@ class Player:
                 constants.MAILARG_PET: player.pet.get_client_data()
                 if player.pet
                 else None,
+                constants.MAILARG_HAND_UID: hand_slot.item.uid if not hand_slot.empty else None,
+                constants.MAILARG_MOUSE_WORLD: shared.round_vec(player.client_mouse_pos),
             }
 
         self.client.connection.mail(
             constants.MAIL_PLAYER_PHYSICS,
-            **{
+            {
                 constants.MAILARG_POS: tuple(self.pos),
                 constants.MAILARG_VEL: tuple(self.vel),
                 constants.MAILARG_ENERGY: self.energy,
@@ -430,8 +442,13 @@ class Player:
         self.client.mail(
             constants.MAIL_PLAYER_STATS,
             health=self.health,
+        )
+        self.stats_dirty = False
+        
+    def mail_inventory(self):
+        self.client.mail(
+            constants.MAIL_INVENTORY,
             inventory=self.inventory.get_client_data(),
             hotbar=self.hotbar,
         )
         self.inventory.dirty = False
-        self.stats_dirty = False

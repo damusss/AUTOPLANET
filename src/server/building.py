@@ -225,8 +225,8 @@ class StaticBuilding(Building):
         self.id = id_
         self.building_od = building_od
         self.hitbox = pygame.FRect(topleft, building_od.size)
-        self.chunk: "Chunk" = chunk
-        self.bordering_chunks: list["Chunk"] = []
+        self.chunk: Chunk = chunk
+        self.bordering_chunks: list[Chunk] = []
         self.state = self.building_od.states["default"].name
         self.has_energy = False
         self.moldy = False
@@ -238,7 +238,7 @@ class StaticBuilding(Building):
             self.mold_potential_count += 1
         self.require_floor = True
         self.bots_endpoint = {}
-        self.subscribed_client_players: list["Player"] = []
+        self.subscribed_client_players: list[Player] = []
         self.ext = StaticBuildingExt.create_ext(self)
 
     def change_state(self, state, refresh_interact=False):

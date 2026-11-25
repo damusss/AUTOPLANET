@@ -4,7 +4,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ResearchNodeOD
-from src.client.ui.panel import render_panel, render_rect_bg, get_corner_bg_texture
+from src.client.world.ui.panel import render_panel, render_rect_bg, get_corner_bg_texture
 
 if constants.NEW_RENDER:
     from pygame._render import Texture
@@ -72,7 +72,7 @@ class ResearchInterface:
         small = rect.w <= constants.UI_RESEARCH_CARD_SMALL_W
         hovering = force_hover or (
             can_hover
-            and rect.move(hover_offset).collidepoint(god.user_input.mouse_screen)
+            and rect.move(hover_offset).collidepoint(god.input.mouse_screen)
         )
         cs = int(rect.w * constants.UI_RESEARCH_CORNER_SIZE_MULT)
         render_panel(
@@ -125,7 +125,7 @@ class ResearchInterface:
                     item_size,
                     item_size,
                 )
-                if hitbox.move(hover_offset).collidepoint(god.user_input.mouse_screen):
+                if hitbox.move(hover_offset).collidepoint(god.input.mouse_screen):
                     hovering = shared.Slot(item, 1)
                 img.draw(
                     None,

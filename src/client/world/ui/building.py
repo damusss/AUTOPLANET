@@ -6,7 +6,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import BuildingOD, ItemOD
-from src.client.ui.panel import IconButton
+from src.client.world.ui.panel import IconButton
 from src.client.world.chunk import BuildingDataHolder
 
 

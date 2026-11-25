@@ -60,10 +60,10 @@ class WorldInput:
                 god.client.mail(
                     constants.MAIL_PLACE_BUILDING,
                     building_uid=god.player.building_preview.uid,
-                    pos=tuple(god.user_input.mouse_world),
+                    pos=tuple(god.input.mouse_world),
                 )
                 self.place_time = god.world.get_ticks()
-                self.place_pos = god.user_input.mouse_world
+                self.place_pos = god.input.mouse_world
             elif (
                 event.button == pygame.BUTTON_LEFT
                 and god.player.raycast is not None
@@ -232,17 +232,17 @@ class WorldInput:
                     self.chat_blink()
         else:
             if event.key == pygame.K_BACKSLASH:
-                god.rendering.debug = not god.rendering.debug
+                god.world_rendering.debug = not god.world_rendering.debug
             elif event.key == pygame.K_F1:
-                god.rendering.energy_debug = not god.rendering.energy_debug
+                god.world_rendering.energy_debug = not god.world_rendering.energy_debug
             elif event.key == pygame.K_F2:
-                god.rendering.trajectory_debug = not god.rendering.trajectory_debug
+                god.world_rendering.trajectory_debug = not god.world_rendering.trajectory_debug
             elif event.key == pygame.K_F3:
-                god.rendering.computer_debug = not god.rendering.computer_debug
+                god.world_rendering.computer_debug = not god.world_rendering.computer_debug
             elif event.key == pygame.K_F4:
-                god.rendering.potential_debug = not god.rendering.potential_debug
+                god.world_rendering.potential_debug = not god.world_rendering.potential_debug
             elif event.key == pygame.K_F5:
-                god.rendering.sanitizer_debug = not god.rendering.sanitizer_debug
+                god.world_rendering.sanitizer_debug = not god.world_rendering.sanitizer_debug
             elif event.key == pygame.K_p:
                 god.client.mail(constants.MAIL_TOGGLE_PAUSE)
             elif event.key == pygame.K_z:
@@ -281,11 +281,11 @@ class WorldInput:
                 else:
                     god.player.set_building_preview(None)
                     god.player.set_edit_trajectory(None)
-                    god.rendering.energy_debug = False
-                    god.rendering.trajectory_debug = False
-                    god.rendering.computer_debug = False
-                    god.rendering.potential_debug = False
-                    god.rendering.sanitizer_debug = False
+                    god.world_rendering.energy_debug = False
+                    god.world_rendering.trajectory_debug = False
+                    god.world_rendering.computer_debug = False
+                    god.world_rendering.potential_debug = False
+                    god.world_rendering.sanitizer_debug = False
                     god.ui.close_any_menu()
             elif event.key == pygame.K_q:
                 god.player.set_building_preview(None)
@@ -326,7 +326,7 @@ class WorldInput:
         )
         self.chat_cursor += len(text)
         if len(self.chat_buffer) > constants.CHAT_MESSAGE_MAX_LENGTH:
-            self.chat_buffer = self.chat_buffer[:constants.CHAT_MESSAGE_MAX_LENGTH]
+            self.chat_buffer = self.chat_buffer[: constants.CHAT_MESSAGE_MAX_LENGTH]
             self.chat_cursor = min(self.chat_cursor, len(self.chat_buffer))
         self.chat_blink()
 
@@ -372,12 +372,15 @@ class WorldInput:
             >= constants.DRAG_PLACE_START_COOLDOWN
         ):
             self.drag_enabled = True
-            if god.user_input.mouse_world.distance_squared_to(self.place_pos) > 0.45 * 0.45:
-                self.place_pos = god.user_input.mouse_world
+            if (
+                god.input.mouse_world.distance_squared_to(self.place_pos)
+                > 0.45 * 0.45
+            ):
+                self.place_pos = god.input.mouse_world
                 god.client.mail(
                     constants.MAIL_PLACE_BUILDING,
                     building_uid=god.player.building_preview.uid,
-                    pos=tuple(god.user_input.mouse_world),
+                    pos=tuple(god.input.mouse_world),
                 )
 
         if (
@@ -395,5 +398,5 @@ class WorldInput:
 
         if mouse_difference:
             god.client.mail(
-                constants.MAIL_MOUSE_POS, pos=tuple(god.user_input.mouse_world)
+                constants.MAIL_MOUSE_POS, pos=tuple(god.input.mouse_world)
             )

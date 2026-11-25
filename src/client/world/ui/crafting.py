@@ -4,7 +4,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD
-from src.client.ui.panel import render_panel_outline, render_panel_bg
+from src.client.world.ui.panel import render_panel_outline, render_panel_bg
 
 
 class CraftingInterface:
@@ -81,7 +81,7 @@ class CraftingInterface:
                     constants.OPAQUE,
                 )
             icon = god.assets.icons_texs[cat["icon"]]
-            hovering = hover_rect.collidepoint(god.user_input.mouse_screen)
+            hovering = hover_rect.collidepoint(god.input.mouse_screen)
             if hovering:
                 god.ui.cursor = constants.CURSOR_HOVER
             icon.alpha = (

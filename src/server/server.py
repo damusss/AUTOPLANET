@@ -10,6 +10,7 @@ from src.server import god
 from src.timerc import timerc
 from src.object_data import BuildingOD
 from src.server.world import World
+from src.server.commands import CommandsDispatcher
 from src.server.connection import (
     SocketClientConnection,
     SocketServerConnection,
@@ -24,7 +25,7 @@ class ClientInterface:
         self.last_heartbeat = god.world.get_ticks()
 
     def mail(self, type_, **data):
-        self.connection.mail(type_, **data)
+        self.connection.mail(type_, data)
 
     def heartbeat(self):
         self.last_heartbeat = god.world.get_ticks()
@@ -40,6 +41,7 @@ class Server:
         self.world = World()
         self.clients: dict[int, ClientInterface] = {}
         self.chat_messages: list[shared.ChatMessage] = []
+        self.commands_dispatcher = CommandsDispatcher()
         self.connection = SocketServerConnection(self)
         self.client_PID = client_pid
         self.last_client_check = god.world.get_ticks()
@@ -63,7 +65,7 @@ class Server:
         timerc.resume()
         shared.log("[S] Server unfrozen")
 
-    def add_message(
+    def add_chat_message(
         self,
         sender: ClientInterface | None,
         message_text: str,
@@ -90,14 +92,19 @@ class Server:
             client.mail(
                 constants.MAIL_NEW_MESSAGE, message=message.get_client_data()
             )
+        if kind == constants.CHAT_MESSAGE_USER and message.is_command:
+            if sender.id not in self.world.players:
+                return
+            player = self.world.players[sender.id]
+            self.commands_dispatcher.dispatch(player, message)
 
-    def server_message(
+    def server_chat_message(
         self,
         message: str,
         kind: str = constants.CHAT_MESSAGE_LOG,
         exclude_ids: set[int] | None = None,
     ):
-        self.add_message(None, message, kind, exclude_ids)
+        self.add_chat_message(None, message, kind, exclude_ids)
 
     def handle_mail(self, mail: shared.Mail):
         if mail.compare(constants.MAIL_ABORT):
@@ -132,10 +139,11 @@ class Server:
                     player.client.mail(
                         constants.MAIL_OTHER_PLAYER_DISCONNECT, player_id=client.id
                     )
+                client.mail(constants.MAIL_FORCE_DISCONNECT)
                 shared.log(
                     f"[S] Client disconnected (name={client.name}, ID={client.id})"
                 )
-                self.server_message(
+                self.server_chat_message(
                     f"{client.name} left the game", constants.CHAT_MESSAGE_ANNOUNCEMENT
                 )
             if len(self.clients) <= 0:
@@ -143,6 +151,9 @@ class Server:
         elif mail.compare(constants.MAIL_HEARTBEAT):
             if mail.client_id in self.clients:
                 self.clients[mail.client_id].heartbeat()
+                if mail.local_client_id != mail.client_id:
+                    # problem! what should we do?
+                    ...
         elif mail.compare(constants.MAIL_NAME):
             if mail.client_id in self.clients:
                 name = mail.name
@@ -159,7 +170,7 @@ class Server:
                 client = self.clients[mail.client_id]
                 client.name = name
                 client.mail(constants.MAIL_CONFIRM_NAME, name=name)
-                self.server_message(
+                self.server_chat_message(
                     f"{name} joined the game",
                     constants.CHAT_MESSAGE_ANNOUNCEMENT,
                     exclude_ids={mail.client_id},
@@ -207,7 +218,7 @@ class Server:
                 player = self.world.players[mail.client_id]
                 player.try_craft_item(mail.item_uid)
         elif mail.compare(constants.MAIL_BUILDING_AVAILABLE):
-            if mail.client_id in self.world.players:
+            if mail.client_id in self.world.players and BuildingOD.exists(mail.building_uid):
                 player = self.world.players[mail.client_id]
                 available = self.world.can_place_building(
                     BuildingOD.get(mail.building_uid), pygame.Vector2(mail.pos), player
@@ -225,23 +236,18 @@ class Server:
             if mail.client_id in self.world.players:
                 player = self.world.players[mail.client_id]
                 self.world.try_place_building(
-                    BuildingOD.get(mail.building_uid), pygame.Vector2(mail.pos), player
+                    mail.building_uid, pygame.Vector2(mail.pos), player
                 )
         elif mail.compare(constants.MAIL_BUILDING_INTERACT):
             if mail.client_id in self.world.players:
                 player = self.world.players[mail.client_id]
                 self.world.building_interact(player, mail.building_id, mail.unsubscribe)
         elif mail.compare(constants.MAIL_BOT_TRAJECTORY):
-            if mail.bot_id in self.world.buildings and (
-                mail.target_id in self.world.buildings or mail.target_id is None
-            ):
-                self.world.edit_bot_trajectory(
-                    self.world.buildings[mail.bot_id],
-                    self.world.buildings[mail.target_id]
-                    if mail.target_id is not None
-                    else None,
-                    mail.kind,
-                )
+            self.world.edit_bot_trajectory(
+                mail.bot_id,
+                mail.target_id,
+                mail.kind,
+            )
         elif mail.compare(constants.MAIL_BUILDING_CONFIG):
             if mail.building_id in self.world.buildings:
                 building = self.world.buildings[mail.building_id]
@@ -272,7 +278,7 @@ class Server:
         elif mail.compare(constants.MAIL_SEND_MESSAGE):
             if mail.client_id in self.clients:
                 client = self.clients[mail.client_id]
-                self.add_message(client, mail.message, constants.CHAT_MESSAGE_USER)
+                self.add_chat_message(client, mail.message, constants.CHAT_MESSAGE_USER)
 
     def force_disconnect(self, client: ClientInterface, timeout=False):
         self.clients.pop(client.id)

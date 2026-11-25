@@ -26,7 +26,6 @@ class World:
         self.seeds = {"surface": terrain.get_random_seed()}
         for ore in terrain.DISTRIBUTION_SETTINGS:
             self.seeds[ore.name] = terrain.get_random_2d_seed()
-        print(f"[S] Random seed configuration: {self.seeds}")
         self.paused = False
         self.clock = pygame.Clock()
         self.cumulative_pause_ticks = 0
@@ -106,6 +105,8 @@ class World:
         )
 
     def drop_in_building(self, player: Player, item_uid: int, amount: int):
+        if not ItemOD.exists(item_uid):
+            return
         item = ItemOD.get(item_uid)
         if player.raycast is None or player.raycast.type != constants.RAYCAST_BUILDING:
             return
@@ -275,8 +276,17 @@ class World:
         building.refresh_interact()
 
     def edit_bot_trajectory(
-        self, bot: MovingBuilding, target: StaticBuilding, kind: str
+        self, bot_id: str, target_id: str|None, kind: str
     ):
+        if bot_id not in self.buildings:
+            return
+        bot: MovingBuilding = self.buildings[bot_id]
+        if target_id is not None:
+            if target_id not in self.buildings:
+                return
+            target = self.buildings[target_id]
+        else:
+            target = None
         if bot.building_od != BuildingOD.objects.bot:
             return
         name = kind.removesuffix("put")
@@ -707,15 +717,17 @@ class World:
         building.on_place()
         return building
 
-    def try_place_building(self, building_od: BuildingOD, pos, player: Player):
+    def try_place_building(self, building_uid, pos, player: Player):
+        if not BuildingOD.exists(building_uid):
+            return
+        building_od = BuildingOD.get(building_uid)
         status = self.can_place_building(building_od, pos, player)
         if status != constants.BUILDING_STATUS_AVAILABLE:
-            return None
+            return
         if not player.inventory.has(building_od.item, 1):
-            return None
+            return
         player.inventory.remove(building_od.item, 1)
         self.place_building(building_od, pos)
-        return None
 
     def place_building(
         self, building_od: BuildingOD, pos

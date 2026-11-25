@@ -1,0 +1,7 @@
+{
+    "display_name": "give",
+    "description": "Add items to a player's inventory.",
+    "admin": true,
+    "required_args": ["A player tag or @self", "The item's name (either the name_id or the display name sorrounded by quotes \"\". Use underscores in place of spaces)."],
+    "optional_args": ["The optional amount of items (1 by default)."]
+}

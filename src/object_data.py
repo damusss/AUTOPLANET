@@ -8,10 +8,10 @@ from src import constants
 
 class ObjectDataInstanceGetter[T]:
     def __init__(self, cls):
-        self._cls: type["ObjectData"] = cls
+        self._cls: type[ObjectData] = cls
 
     def __getattr__(self, name: str) -> T:
-        return self._cls.get(name)
+        return self._cls.get_by_name(name)
 
     def __dir__(self):
         return list(self._cls.get_all().keys())
@@ -22,7 +22,7 @@ class ObjectSingleton:
 
     @classmethod
     def _init_(cls, attributes: dict):
-        for name in cls.__annotations__.keys():
+        for name in cls.__annotations__:
             setattr(cls, name, attributes[name])
 
     def __init_subclass__(cls):
@@ -213,13 +213,21 @@ class ItemCreateData:
     recipe: list[tuple["ItemOD", int]]
 
 
-class ItemOD(ObjectData, type_name="Item"):
+@dataclass
+class ItemHandleData:
+    size: int
+    offset: tuple[float, float]
+    angle: float
+
+
+class ItemOD(ObjectData, type_name="Item", registered_properties=["display_name"]):
     DEFAULTS = {
         "dropped_by": None,
         "category": None,
         "stack_size": "default",
         "smelt_result": None,
         "research_time": 0.0,
+        "handle_data": None,
     }
 
     stack_size: int
@@ -228,6 +236,7 @@ class ItemOD(ObjectData, type_name="Item"):
     dropped_by: "TileOD|None"
     category: str | None
     research_time: float
+    handle_data: ItemHandleData | None
 
     @property
     def building(self):
@@ -248,6 +257,12 @@ class ItemOD(ObjectData, type_name="Item"):
                 self.create_data["time_s"],
                 self.create_data.get("amount", 1),
                 self.create_data["recipe"],
+            )
+        if self.handle_data is not None:
+            self.handle_data = ItemHandleData(
+                self.handle_data["size"],
+                self.handle_data["offset"],
+                self.handle_data["angle"],
             )
 
     def post_setup(self):
@@ -455,8 +470,32 @@ class ResearchNodeOD(ObjectData, type_name="ResearchNode"):
         ITEMS_STARTER_PACK.update(all_item_names)
 
 
-class DummyOD(ObjectData, type_name="Dummy"):
-    ...
+class DummyOD(ObjectData, type_name="Dummy"): ...
+
+
+class CommandOD(ObjectData, type_name="Command"):
+    DEFAULTS = {
+        "alias_for": None,
+        "admin": True,
+        "required_args": None,
+        "optional_args": None,
+    }
+
+    alias_for: "CommandOD|None"
+    admin: bool
+    required_args: list[str]
+    optional_args: list[str]
+
+    def setup(self):
+        if self.required_args is None:
+            self.required_args = []
+        if self.optional_args is None:
+            self.optional_args = []
+
+    def post_setup(self):
+        if self.alias_for is not None:
+            self.alias_for = CommandOD.get(self.alias_for)
+
 
 
 class BigStar(ObjectSingleton):
@@ -474,7 +513,7 @@ class Star(ObjectSingleton):
 class BlackHole(ObjectSingleton):
     dust_scale: float
     size_range: tuple[float, float]
-    chance: 0.007
+    chance: float
 
 
 class Dust(ObjectSingleton):

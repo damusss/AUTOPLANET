@@ -1,0 +1,7 @@
+{
+    "display_name": "kick",
+    "description": "Kicks a player from the server.",
+    "admin": true,
+    "required_args": ["The player tag or @self that will be kicked."],
+    "optional_args": []
+}

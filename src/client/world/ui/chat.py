@@ -3,7 +3,7 @@ import pygame
 from src import shared
 from src import constants
 from src.client import god
-from src.client.ui.panel import render_panel
+from src.client.world.ui.panel import render_panel
 
 
 class ChatUI:
@@ -16,6 +16,12 @@ class ChatUI:
         lines = []
         line = []
         for i, char in enumerate(text):
+            if char == "\n":
+                lines.append(line)
+                line = []
+                cur_x = 0
+                cur_y += text_h
+                continue
             cw = god.font.get_char_width(char, text_h)
             if cur_x + cw >= wraplength:
                 lines.append(line)

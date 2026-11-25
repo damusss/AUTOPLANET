@@ -7,10 +7,10 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD, TileOD, BuildingOD, ResearchNodeOD
-from src.client.ui.panel import render_panel_bg
+from src.client.world.ui.panel import render_panel_bg
 
 if typing.TYPE_CHECKING:
-    from src.client.ui.screen_ui import UIRaycastHit
+    from src.client.world.ui.screen_ui import UIRaycastHit
 
 
 class RaycastInfoUI:
@@ -942,11 +942,7 @@ class RaycastInfoUI:
         elif raycast.type == constants.RAYCAST_VEGETATION:
             object_tex = god.assets.vegetation_texs[raycast.object_data.name_id]
         elif raycast.type == constants.RAYCAST_PLAYER:
-            frames = (
-                god.assets.player_idle_texs
-                if raycast.data[3] == "idle"
-                else god.assets.player_run_texs
-            )
+            frames = god.assets.player_texs[raycast.data[3]]
             object_tex = frames[int(raycast.data[4]) % len(frames)]
         image_rect = pygame.Rect(
             box.x + b + (content_w / 2 - image_w / 2),

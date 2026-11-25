@@ -4,8 +4,8 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD, VegetationOD, ResearchNodeOD
-from src.client.ui.panel import IconButton
-from src.client.ui.building import BuildingInterface, ItemSelectionExtension
+from src.client.world.ui.panel import IconButton
+from src.client.world.ui.building import BuildingInterface, ItemSelectionExtension
 
 
 class StorageInterface(BuildingInterface, name_id="storage"):

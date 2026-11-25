@@ -5,12 +5,9 @@ from src import constants
 from src.client import god
 from src.object_data import ResearchNodeOD, ItemOD
 from src.client.world.chunk import Chunk, BuildingDataHolder
-from src.client.world.world_input import WorldInput
-from src.client.world.world_rendering import WorldRendering
+from src.client.world.input import WorldInput
+from src.client.world.rendering import WorldRendering
 from src.client.world.player import Player, OtherPlayer
-
-
-
 
 
 class WorldState:
@@ -36,12 +33,11 @@ class WorldState:
         self.research_progress: dict[ResearchNodeOD, int] = {}
         self.chat_messages: list[shared.ChatMessage] = []
         self.recent_chat_messages: list[tuple[shared.ChatMessage, int]] = []
-        shared.time_get_ticks = self.get_ticks
 
     def get_ticks(self):
         return pygame.time.get_ticks() - self.cumulative_pause_ticks
 
-    def other_player_connect(self, player_id, pos, name):
+    def other_player_connect(self, player_id, pos, name="<unknown>"):
         new_player = self.other_players[player_id] = OtherPlayer(pos, player_id, name)
         self.visible_lights.append(new_player.light)
 
@@ -62,7 +58,7 @@ class WorldState:
         self.rendering.refresh_light_textures()
 
     def enter(self):
-        god.rendering = self.rendering
+        shared.time_get_ticks = self.get_ticks
 
     def load_chunks(self, chunks, refresh):
         if refresh:
@@ -93,14 +89,16 @@ class WorldState:
                         except ValueError:
                             ...
 
+    def event(self, e): ...
+
     def frame(self):
-        ms = self.clock.tick(constants.CLIENT_FPS)
+        ms = self.clock.tick(constants.CLIENT_WORLD_FPS)
         god.dt = self.dt = (not self.paused) * (ms / 1000)
         self.cumulative_pause_ticks += self.paused * ms
 
         if self.recent_chat_messages:
             _, time = self.recent_chat_messages[-1]
-            if self.get_ticks()-time >= constants.CHAT_RECENT_COOLDOWN:
+            if self.get_ticks() - time >= constants.CHAT_RECENT_COOLDOWN:
                 self.recent_chat_messages.clear()
 
         god.camera.frame(self.player.pos)
@@ -112,5 +110,3 @@ class WorldState:
         god.windowing.window.title = f"Client {self.fps:.0f} FPS"
 
         self.rendering.render()
-
-    def event(self, e): ...

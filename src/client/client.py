@@ -14,10 +14,10 @@ from src.client.assets import Assets
 from src.client.camera import Camera
 from src.client.windowing import Windowing
 from src.client.connection import SocketConnection
-from src.client.main_menu_state import MainMenuState
-from src.client.world.player import Pet
-from src.client.world.world_state import WorldState
-from src.client.world.world_rendering import WorldRendering
+from src.client.world.world import WorldState
+from src.client.world.rendering import WorldRendering
+from src.client.main_menu.main_menu import MainMenuState
+
 
 
 class Client:
@@ -41,7 +41,7 @@ class Client:
         self.enter_state(self.main_menu)
 
     def mail(self, type_, **data):
-        self.connection.mail(type_, **data)
+        self.connection.mail(type_, data)
 
     def enter_state(self, state: WorldState | MainMenuState):
         self.state = state
@@ -67,24 +67,17 @@ class Client:
             if self.name != mail.name:
                 self.name = mail.name
         elif mail.compare(constants.MAIL_PLAYER_PHYSICS):
-            self.world.player.pos = pygame.Vector2(mail.mailarg(constants.MAILARG_POS))
-            self.world.player.vel = pygame.Vector2(mail.mailarg(constants.MAILARG_VEL))
-            self.world.player.energy = mail.mailarg(constants.MAILARG_ENERGY)
-            raycast = mail.mailarg(constants.MAILARG_RAYCAST)
-            self.world.player.raycast = (
-                shared.RaycastHit.from_client_data(raycast) if raycast else None
+            self.world.player.update_physics(
+                mail.mailarg(constants.MAILARG_POS),
+                mail.mailarg(constants.MAILARG_VEL),
+                mail.mailarg(constants.MAILARG_ENERGY),
+                mail.mailarg(constants.MAILARG_RAYCAST),
+                mail.mailarg(constants.MAILARG_CRAFT_QUEUE),
+                mail.mailarg(constants.MAILARG_PET),
             )
             self.world.drops_data = mail.mailarg(constants.MAILARG_DROPS_DATA)
             self.world.moving_buildings_data = mail.mailarg(
                 constants.MAILARG_MOVING_DATA
-            )
-            self.world.player.craft_queue = [
-                shared.CraftQueueItem.from_client_data(data)
-                for data in mail.mailarg(constants.MAILARG_CRAFT_QUEUE)
-            ]
-            pet = mail.mailarg(constants.MAILARG_PET)
-            self.world.player.pet = (
-                Pet(pet[0], (pet[1], pet[2]), pet[3]) if pet else None
             )
 
             for other_player_id, other_player_data in mail.mailarg(
@@ -98,64 +91,38 @@ class Client:
                     constants.MAILARG_BUILDING_PREVIEW,
                     constants.MAILARG_BREAK_DATA,
                     constants.MAILARG_PET,
+                    constants.MAILARG_HAND_UID,
+                    constants.MAILARG_MOUSE_WORLD,
                     cont_data=other_player_data,
                 ):
                     continue
+
                 other_player_id = int(other_player_id)
                 if other_player_id not in self.world.other_players:
                     continue
                 other_player = self.world.other_players[other_player_id]
-                other_player.pos = pygame.Vector2(
-                    other_player_data[constants.MAILARG_POS]
-                )
-                other_player.vel = pygame.Vector2(
-                    other_player_data[constants.MAILARG_VEL]
-                )
-                other_player.frame_kind = other_player_data[
-                    constants.MAILARG_FRAME_KIND
-                ]
-                other_player.frame_index = other_player_data[
-                    constants.MAILARG_FRAME_INDEX
-                ]
-                other_player.building_preview = other_player_data[
-                    constants.MAILARG_BUILDING_PREVIEW
-                ]
-                other_pet = other_player_data[constants.MAILARG_PET]
-                other_player.pet = (
-                    Pet(
-                        other_pet[0],
-                        (other_pet[1], other_pet[2]),
-                        other_pet[3],
-                    )
-                    if other_pet
-                    else None
-                )
-                other_break_data = other_player_data[constants.MAILARG_BREAK_DATA]
-                if other_break_data is None:
-                    other_player.break_data = None
-                else:
-                    other_player.break_data = [
-                        shared.eval_delta(other_break_data[0]),
-                        other_break_data[1],
-                        other_break_data[2],
-                        other_break_data[3],
-                    ]
 
+                other_player.update_physics(
+                    other_player_data[constants.MAILARG_POS],
+                    other_player_data[constants.MAILARG_VEL],
+                    other_player_data[constants.MAILARG_FRAME_KIND],
+                    other_player_data[constants.MAILARG_FRAME_INDEX],
+                    other_player_data[constants.MAILARG_BUILDING_PREVIEW],
+                    other_player_data[constants.MAILARG_PET],
+                    other_player_data[constants.MAILARG_HAND_UID],
+                    other_player_data[constants.MAILARG_MOUSE_WORLD],
+                    other_player_data[constants.MAILARG_BREAK_DATA],
+                )
         elif mail.compare(constants.MAIL_PLAYER_STATS):
-            prev_health = self.world.player.health
-            self.world.player.health = mail.health
+            self.world.player.update_health(mail.health)
+        elif mail.compare(constants.MAIL_INVENTORY):
             self.world.player.update_inventory(mail.inventory, mail.hotbar)
-            if (
-                prev_health - self.world.player.health
-                >= constants.DAMAGE_OVERLAY_SHOW_IF_DAMAGE_ATLEAST
-            ):
-                self.world.player.damage_time = self.world.get_ticks()
         elif mail.compare(constants.MAIL_CHUNK_LOAD):
             self.world.load_chunks(mail.chunks, mail.refresh)
         elif mail.compare(constants.MAIL_CHUNK_UNLOAD):
             self.world.unload_chunks(mail.chunk_keys)
         elif mail.compare(constants.MAIL_OTHER_PLAYER_CONNECT):
-            self.world.other_player_connect(mail.player_id, mail.pos, mail.name)
+            self.world.other_player_connect(mail.player_id, mail.pos)
         elif mail.compare(constants.MAIL_OTHER_PLAYER_DISCONNECT):
             self.world.other_player_disconnect(mail.player_id)
         elif mail.compare(constants.MAIL_OTHER_PLAYER_NAME):
@@ -226,7 +193,7 @@ class Client:
         self.abort = True
         self.disconnect()
         if not constants.MULTIPLAYER:
-            self.connection.mail(constants.MAIL_ABORT)
+            self.connection.mail(constants.MAIL_ABORT, {})
         shared.log(
             f"[C:/{self.id}] Disconnected from server 'local' (client name={self.name})"
         )
@@ -252,11 +219,13 @@ class Client:
             self.state.event(event)
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_m:  # temp
-                if not constants.MULTIPLAYER:
-                    if self.offline_localhost_server_process is None:
-                        self.offline_localhost_server_process = subprocess.Popen(
-                            f"python main_server.py -client_PID {os.getpid()}"
-                        )
+                if (
+                    not constants.MULTIPLAYER
+                    and self.offline_localhost_server_process is None
+                ):
+                    self.offline_localhost_server_process = subprocess.Popen(
+                        f"python main_server.py -client_PID {os.getpid()}"
+                    )
                 if not self.connection.connected:
                     self.connection.mail_connect()
                     shared.log(

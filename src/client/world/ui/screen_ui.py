@@ -6,15 +6,15 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD, BuildingOD
-from src.client.ui import buildings
-from src.client.ui.chat import ChatUI
-from src.client.ui.panel import render_panel_bg, render_panel_outline
-from src.client.ui.raycast_info import RaycastInfoUI
-from src.client.ui.inventory import FloatingSlot
-from src.client.ui.crafting import CraftingInterface
-from src.client.ui.building import BuildingInterface
-from src.client.ui.research import ResearchInterface
-from src.client.ui.inventory import InventoryInterface
+from src.client.world.ui import buildings
+from src.client.world.ui.chat import ChatUI
+from src.client.world.ui.panel import render_panel_bg, render_panel_outline
+from src.client.world.ui.raycast_info import RaycastInfoUI
+from src.client.world.ui.inventory import FloatingSlot
+from src.client.world.ui.crafting import CraftingInterface
+from src.client.world.ui.building import BuildingInterface
+from src.client.world.ui.research import ResearchInterface
+from src.client.world.ui.inventory import InventoryInterface
 from src.client.world.chunk import BuildingDataHolder
 
 if constants.NEW_RENDER:
@@ -130,7 +130,7 @@ class ScreenUI:
             self.inventory.floating_slot = FloatingSlot(None, 0)
 
     def can_interact_world(self):
-        hovering_hotbar = self.hotbar_rect.collidepoint(god.user_input.mouse_screen)
+        hovering_hotbar = self.hotbar_rect.collidepoint(god.input.mouse_screen)
         if self.any_menu_open:
             return self.ui_raycast is None
         return not hovering_hotbar
@@ -147,7 +147,7 @@ class ScreenUI:
             },
             dest={
                 "cont": "right"
-                if god.user_input.mouse_world.x >= god.player.pos.x
+                if god.input.mouse_world.x >= god.player.pos.x
                 else "left",
                 "slot": None,
             },
@@ -291,7 +291,7 @@ class ScreenUI:
         for item_name, active, key_num, color, alpha_boost, replace_tex in (
             (
                 "energy_transmitter",
-                god.rendering.energy_debug,
+                god.world_rendering.energy_debug,
                 1,
                 constants.ENERGY_DEBUG_COLOR,
                 0,
@@ -299,7 +299,7 @@ class ScreenUI:
             ),
             (
                 "bot",
-                god.rendering.trajectory_debug,
+                god.world_rendering.trajectory_debug,
                 2,
                 constants.TRAJECTORY_COLOR,
                 0,
@@ -307,7 +307,7 @@ class ScreenUI:
             ),
             (
                 "laboratory",
-                god.rendering.computer_debug,
+                god.world_rendering.computer_debug,
                 3,
                 constants.UI_COMPUTER_DEBUG_INDICATOR_COLOR,
                 35,
@@ -315,7 +315,7 @@ class ScreenUI:
             ),
             (
                 "",
-                god.rendering.potential_debug,
+                god.world_rendering.potential_debug,
                 4,
                 constants.UI_POTENTIAL_DEBUG_COLOR,
                 10,
@@ -323,7 +323,7 @@ class ScreenUI:
             ),
             (
                 "mold_sanitizer",
-                god.rendering.sanitizer_debug or god.rendering.auto_sanitizer_debug,
+                god.world_rendering.sanitizer_debug or god.world_rendering.auto_sanitizer_debug,
                 5,
                 constants.MOLD_SANITIZER_DEBUG_COLOR,
                 0,
@@ -363,8 +363,8 @@ class ScreenUI:
         )
         drag_rect = drag_rect.move_to(
             midbottom=(
-                god.user_input.mouse_screen.x,
-                god.user_input.mouse_screen.y - constants.UI_CURSOR_OFFSET * 2,
+                god.input.mouse_screen.x,
+                god.input.mouse_screen.y - constants.UI_CURSOR_OFFSET * 2,
             )
         )
         god.font.font.outline = 1
@@ -379,7 +379,7 @@ class ScreenUI:
 
     def render_edit_trajectory(self):
         text_h = god.windowing.width * constants.UI_EDIT_TRAJECTORY_TEXT_H
-        error = god.rendering.edit_trajectory_too_far_units is not None
+        error = god.world_rendering.edit_trajectory_too_far_units is not None
         extra = (
             "Take From"
             if god.player.edit_trajectory_kind == constants.INVENTORY_KIND_INPUT
@@ -389,7 +389,7 @@ class ScreenUI:
         kind_tex, kind_rect = god.font.get_texture_and_rect(
             text,
             constants.GREEN_GOOD
-            if god.rendering.edit_trajectory_hover_available
+            if god.world_rendering.edit_trajectory_hover_available
             == constants.BUILDING_STATUS_AVAILABLE
             else constants.RED_BAD,
             text_h,
@@ -398,7 +398,7 @@ class ScreenUI:
         error_rect = error_rect_outline = kind_rect
         error_tex = error_tex_outline = kind_tex
         if error:
-            error_text = f"Trajectory is {god.rendering.edit_trajectory_too_far_units} units too long"
+            error_text = f"Trajectory is {god.world_rendering.edit_trajectory_too_far_units} units too long"
             error_tex, error_rect = god.font.get_texture_and_rect(
                 error_text, constants.TRAJECTORY_ERROR_COLOR, text_h
             )
@@ -421,8 +421,8 @@ class ScreenUI:
         )
         kind_rect = kind_rect.move_to(
             midbottom=(
-                god.user_input.mouse_screen.x,
-                god.user_input.mouse_screen.y - constants.UI_CURSOR_OFFSET * 2,
+                god.input.mouse_screen.x,
+                god.input.mouse_screen.y - constants.UI_CURSOR_OFFSET * 2,
             )
         )
         kind_tex_outline.draw(None, kind_rect_outline.move_to(center=kind_rect.center))
@@ -498,7 +498,7 @@ class ScreenUI:
         if (
             not self.any_menu_open
             and self.cursor != constants.CURSOR_HOVER
-            and self.hotbar_rect.collidepoint(god.user_input.mouse_screen)
+            and self.hotbar_rect.collidepoint(god.input.mouse_screen)
         ):
             self.cursor = constants.CURSOR_IDLE_UI
         return hovering_slot
@@ -555,7 +555,7 @@ class ScreenUI:
         cont = pygame.Rect()
         if self.inventory_open:
             cont, hovering_slot = self.inventory.render(self.b)
-            if cont.collidepoint(god.user_input.mouse_screen):
+            if cont.collidepoint(god.input.mouse_screen):
                 self.ui_raycast = constants.UI_RAYCAST_EMPTY
                 self.cursor = constants.CURSOR_IDLE_UI
             if hovering_slot:
@@ -582,7 +582,7 @@ class ScreenUI:
             crafting_slot = True
             cont, hovering_slot = self.research.render(self.b)
             if (
-                cont.collidepoint(god.user_input.mouse_screen)
+                cont.collidepoint(god.input.mouse_screen)
                 or god.world_input.research_dragging
             ):
                 self.ui_raycast = constants.UI_RAYCAST_EMPTY
@@ -609,7 +609,7 @@ class ScreenUI:
                 )
         if (
             self.ui_raycast != prev_ray
-            and not cont.collidepoint(god.user_input.mouse_screen)
+            and not cont.collidepoint(god.input.mouse_screen)
             and not god.world_input.research_dragging
         ):
             pygame.event.post(
@@ -631,7 +631,7 @@ class ScreenUI:
 
     def render_floating_slot(self, cont: pygame.Rect):
         rect = god.player.inventory_slots[0].hitbox.move_to(
-            center=god.user_input.mouse_screen
+            center=god.input.mouse_screen
         )
         self.inventory.render_slot(
             rect,
@@ -639,7 +639,7 @@ class ScreenUI:
             None,
             render_bg=False,
         )
-        if not cont.collidepoint(god.user_input.mouse_screen) and self.inventory_open:
+        if not cont.collidepoint(god.input.mouse_screen) and self.inventory_open:
             icon = god.assets.icons_texs["drop"]
             icon.color = constants.GREEN_GOOD
             icon.alpha = constants.UI_SLOT_GHOST_ALPHA

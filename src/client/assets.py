@@ -157,6 +157,10 @@ class Assets:
             self.player_idle_texs.append(self.load_tex(f"player/idle/{name}.png"))
         for name in ["righthigh", "leftshort", "rightshort", "lefthigh"]:
             self.player_run_texs.append(self.load_tex(f"player/run/{name}.png"))
+        self.player_texs: dict[str, list[Texture]] = {
+            constants.PLAYER_IDLE: self.player_idle_texs,
+            constants.PLAYER_RUN: self.player_run_texs,
+        }
 
     def load_tiles(self):
         self.tiles: dict[str, pygame.Surface] = {}

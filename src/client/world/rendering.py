@@ -8,7 +8,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.client.rendering import RenderingLayer, SpecialBuildingRenderer
-from src.client.ui import screen_ui, camera_ui
+from src.client.world.ui import screen_ui, camera_ui
 from src.client.world import special_renderers
 from src.object_data import ItemOD, BuildingOD
 from src.client.world.chunk import LightData
@@ -24,7 +24,7 @@ if typing.TYPE_CHECKING:
 
 class WorldRendering:
     def __init__(self):
-        god.rendering = self
+        god.world_rendering = self
         self.renderer = god.windowing.renderer
         self.ui = screen_ui.ScreenUI(self.renderer)
         self.camera_ui = camera_ui.CameraUI(self.renderer)
@@ -133,6 +133,10 @@ class WorldRendering:
                 flip_x=pet.direction != -1,
             )
 
+        hand, mouse_world = player.get_hand_info()
+        if hand is not None and hand.handle_data is not None:
+            self.render_player_hand(player, hand, mouse_world)
+
         if len(god.world.other_players) > 0:
             col = pygame.Color(
                 constants.PLAYER_NAME_UI_COLOR
@@ -143,6 +147,41 @@ class WorldRendering:
                 self.render_player_name(player, col)
             else:
                 self.render_player_indicator(player, col)
+
+    def render_player_hand(
+        self, player: PlayerLike, hand: ItemOD, mouse_world: pygame.Vector2
+    ):
+        hand_offset = constants.PLAYER_HAND_OFFSET[player.frame_kind]
+        if player.vel.x < 0:
+            hand_offset = constants.PLAYER_HAND_OFFSET_LEFT[player.frame_kind]
+        hand_pos = player.pos + hand_offset
+        handle_offset = hand.handle_data.offset
+        percent_offset = (
+            handle_offset[0] / hand.handle_data.size,
+            handle_offset[1] / hand.handle_data.size,
+        )
+        offset = (
+            constants.PLAYER_HAND_SIZE[0] * percent_offset[0],
+            constants.PLAYER_HAND_SIZE[1] * percent_offset[1],
+        )
+        handle_pos = hand_pos - offset
+        hand_dir = mouse_world-hand_pos
+        if hand_dir.magnitude_squared() != 0:
+            hand_dir.normalize_ip()
+        hand_dir = hand_dir.rotate(-hand.handle_data.angle)
+        angle = math.atan2(hand_dir.y, hand_dir.x)
+        angle = math.degrees(angle)+90
+
+        hand_tex = god.assets.item_texs[hand.name_id]
+        hand_tex.draw(
+            None,
+            god.camera.rect_to_screen((handle_pos, constants.PLAYER_HAND_SIZE)),
+            angle=angle,
+            origin=(
+                god.camera.size_to_screen(offset[0]),
+                god.camera.size_to_screen(offset[1]),
+            ),
+        )
 
     def render_player_name(self, player: PlayerLike, col):
         col.a = constants.PLAYER_NAME_UI_ALPHA
@@ -251,8 +290,11 @@ class WorldRendering:
                 None,
                 god.camera.rect_to_screen(
                     (
-                        pos - pygame.Vector2(light.radius*radius_mult, light.radius*radius_mult),
-                        (light.radius*radius_mult * 2,) * 2,
+                        pos
+                        - pygame.Vector2(
+                            light.radius * radius_mult, light.radius * radius_mult
+                        ),
+                        (light.radius * radius_mult * 2,) * 2,
                     )
                 ),
             )

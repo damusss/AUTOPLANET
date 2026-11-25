@@ -11,18 +11,19 @@ from src.object_data import (
     BuildingOD,
     ItemOD,
     DummyOD,
+    CommandOD,
 )
 
 time_get_ticks = pygame.time.get_ticks
 
 
 class ConfigClipboard:
-    def __init__(self, building_od: BuildingOD, config):
+    def __init__(self, building_od: BuildingOD, config: dict):
         self.building_od = building_od
         self.config = config
-        self.mail = Mail(
-            constants.MAIL_BUILDING_CONFIG, -1, building_id="null", **config
-        )
+        mail_config = config.copy()
+        mail_config["building_id"] = "null"
+        self.mail = Mail(constants.MAIL_BUILDING_CONFIG, -1, mail_config)
 
     def get_client_data(self):
         return {"uid": self.building_od.uid, "config": self.config}
@@ -146,20 +147,43 @@ class RaycastHit:
 
 
 class Mail:
-    def __init__(self, type_, client_id, **data):
-        self.type: int = type_[0]
+    def __init__(self, type_: int, client_id, data: dict):
+        self.type: int = type_
         self.client_id: int = client_id
         self.data: dict = data
-        self.valid = all(field in self.data for field in type_[1])
-        if not self.valid:
+        for name in constants.MAILCONFIG_REQUIRED_FIELDS[type_]:
+            setattr(self, name, self.data[name])
+
+    @staticmethod
+    def validate(type_: int, data: dict, cts: bool = False) -> bool:
+        required_fields = constants.MAILCONFIG_REQUIRED_FIELDS.get(type_)
+        if required_fields is None:
+            log(f"[ERR] Invalid mail type {type_}: outside of registered mail range")
+            return False
+        if cts and type_ not in constants.MAILCONFIG_ALLOWED_CLIENT_TO_SERVER:
+            log(f"[ERR] Unauthorized mail type {type_} sent by client to server")
+            return False
+        if not all(field in data for field in required_fields):
             log(
-                f"[ERR] Invalid mail for type {self.type}. Missing fields: {[field for field in type_[1] if field not in self.data]}"
+                f"[ERR] Invalid mail for type {type_}. Missing fields: {[field for field in required_fields if field not in data]}"
             )
-        for attr, val in self.data.items():
-            setattr(self, attr, val)
+            return False
+        validators = constants.MAILCONFIG_FIELD_VALIDATORS[type_]
+        if validators is not None:
+            for field in required_fields:
+                validator = validators[field]
+                if validator is None:
+                    continue
+                value = data[field]
+                if not validator(value):
+                    log(
+                        f"[ERR] The value '{value}' of field '{field}' for type {type_} failed the type+domain validation"
+                    )
+                    return False
+        return True
 
     def compare(self, type_):
-        return self.type == type_[0]
+        return self.type == type_
 
     def missing_fields(self, *required_fields, cont_data=None):
         data = cont_data if cont_data is not None else self.data
@@ -203,12 +227,15 @@ class ChatMessage:
         self.sender_name = sender_name
         self.message = message
         self.kind = kind
-        
+
     def embellish(self, self_name, other_names):
         self.prefix = f"{self.sender_name}> "
         self.prefixed_message = f"{self.prefix}{self.message}"
         self.colors = {}
         base_color = constants.CHAT_MESSAGE_COLORS[self.kind]
+        is_command = self.is_command
+        if is_command:
+            base_color = constants.CHAT_COMMAND_ARGS_COLOR
         if self.is_server:
             sender_color = constants.CHAT_SERVER_COLOR
         elif self.sender_name == self_name:
@@ -217,28 +244,39 @@ class ChatMessage:
             sender_color = constants.CHAT_OTHER_PLAYER_COLOR
         for i in range(len(self.sender_name)):
             self.colors[i] = sender_color
-        for i in range(len(self.sender_name), len(self.sender_name)+2):
+        for i in range(len(self.sender_name), len(self.sender_name) + 2):
             self.colors[i] = constants.CHAT_PREFIX_DIVIDER_COLOR
         for i in range(len(self.prefix), len(self.prefixed_message)):
             self.colors[i] = base_color
-        for name in other_names+[self_name]:
+        if is_command:
+            command, *_ = self.message.split(" ", 1)
+            command_color = constants.CHAT_COMMAND_COLOR
+            if not CommandOD.exists(command[1:]):
+                command_color = constants.CHAT_MESSAGE_COLORS[constants.CHAT_MESSAGE_ERROR]
+            for i in range(len(self.prefix), len(self.prefix)+len(command)):
+                self.colors[i] = command_color
+        for name in other_names + [self_name, constants.SELF_TAG]:
             sections = self.message.split(name)
             if len(sections) > 1:
                 i = len(self.prefix)
                 tag_starts = []
                 for si, section in enumerate(sections):
-                    if si == len(sections)-1:
+                    if si == len(sections) - 1:
                         continue
                     if section.endswith("@"):
-                        tag_starts.append(i+len(section)-1)
-                    i += len(section)+len(name)
-                if name == self_name:
+                        tag_starts.append(i + len(section) - 1)
+                    i += len(section) + len(name)
+                if name in {self_name, constants.SELF_TAG}:
                     tag_color = constants.CHAT_SELF_COLOR
                 else:
                     tag_color = constants.CHAT_OTHER_PLAYER_COLOR
                 for start in tag_starts:
-                    for ti in range(start, start+len(name)+1):
+                    for ti in range(start, start + len(name) + 1):
                         self.colors[ti] = tag_color
+
+    @property
+    def is_command(self):
+        return self.kind == constants.CHAT_MESSAGE_USER and self.message.startswith("/")
 
     @property
     def is_server(self):

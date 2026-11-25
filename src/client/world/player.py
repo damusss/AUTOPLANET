@@ -26,9 +26,11 @@ class PlayerLike:
     texture: Texture | None
     light: LightData
     name_texture: Texture
-    pet: Pet|None
+    pet: Pet | None
+    frame_index: int
+    frame_kind: str
 
-    def get_name_texture(self, name): ...
+    def get_hand_info(self):...
 
 
 class OtherPlayer(PlayerLike):
@@ -37,12 +39,15 @@ class OtherPlayer(PlayerLike):
         self.name = name
         self.pos = pygame.Vector2(pos)
         self.vel = pygame.Vector2()
-        self.frame_kind = "idle"
+        self.frame_kind = constants.PLAYER_IDLE
         self.frame_index = 0
-        self.texture: Texture | None = None
         self.building_preview: list | None = None
         self.break_data: tuple[int, tuple[float, float], float] | list | None = None
-        self.pet: Pet|None = None
+        self.pet: Pet | None = None
+        self.hand: ItemOD|None = None
+        self.mouse_world = pygame.Vector2()
+        frames = god.assets.player_texs[self.frame_kind]
+        self.texture = frames[int(self.frame_index) % len(frames)]
         self.light = LightData(
             f"other_player_{player_id}",
             constants.PLAYER_LIGHT_RADIUS,
@@ -50,14 +55,34 @@ class OtherPlayer(PlayerLike):
             constants.PLAYER_LIGHT_COLOR,
         )
 
+    def get_hand_info(self):
+        return self.hand, self.mouse_world
+
+    def update_physics(
+        self, pos, vel, frame_kind, frame_index, building_preview, pet, hand_uid, mouse_world, break_data
+    ):
+        self.pos = pygame.Vector2(pos)
+        self.vel = pygame.Vector2(vel)
+        self.frame_kind = frame_kind
+        self.frame_index = frame_index
+        self.building_preview = building_preview
+        self.pet = Pet(pet[0], (pet[1], pet[2]), pet[3]) if pet else None
+        self.hand = ItemOD.get_or(hand_uid, None)
+        self.mouse_world = pygame.Vector2(mouse_world)
+        frames = god.assets.player_texs[self.frame_kind]
+        self.texture = frames[int(self.frame_index) % len(frames)]
+        if break_data is None:
+            self.break_data = None
+        else:
+            self.break_data = [
+                shared.eval_delta(break_data[0]),
+                break_data[1],
+                break_data[2],
+                break_data[3],
+            ]
+
     def frame(self):
         self.pos += self.vel * god.dt
-        frames = (
-            god.assets.player_idle_texs
-            if self.frame_kind == "idle"
-            else god.assets.player_run_texs
-        )
-        self.texture = frames[int(self.frame_index) % len(frames)]
 
 
 class Player(PlayerLike):
@@ -66,6 +91,7 @@ class Player(PlayerLike):
         self.pos = pygame.Vector2(0, constants.PLAYER_SPAWN_Y)
         self.vel = pygame.Vector2()
         self.frame_index = 0
+        self.frame_kind = constants.PLAYER_IDLE
         self.frame_speed = constants.IDLE_FRAME_SPEED
         self.frames = god.assets.player_idle_texs
         self.texture: Texture = self.frames[0]
@@ -101,7 +127,7 @@ class Player(PlayerLike):
             constants.PLAYER_LIGHT_INTENSITY,
             constants.PLAYER_LIGHT_COLOR,
         )
-        self.pet: Pet|None = None
+        self.pet: Pet | None = None
 
     @property
     def hitbox(self):
@@ -114,12 +140,17 @@ class Player(PlayerLike):
             constants.PLAYER_HITBOX,
         )
 
+    def get_hand_info(self):
+        hand_slot = self.inventory_slots[constants.INVENTORY_HAND_I]
+        return None if hand_slot.empty else hand_slot.item, god.input.mouse_world
+
+
     def set_building_preview(self, preview: BuildingOD | None):
         if preview is None:
             self.building_preview = None
-            god.rendering.auto_energy_debug = False
-            god.rendering.auto_computer_debug = False
-            god.rendering.auto_sanitizer_debug = False
+            god.world_rendering.auto_energy_debug = False
+            god.world_rendering.auto_computer_debug = False
+            god.world_rendering.auto_sanitizer_debug = False
         else:
             self.building_preview = preview
             self.building_available = constants.BUILDING_STATUS_OBSTRUCTED
@@ -128,14 +159,14 @@ class Player(PlayerLike):
                 or self.building_preview.energy_endpoint_type
                 not in [constants.ENDPOINT_MACHINE, constants.ENDPOINT_RESEARCH]
             ):
-                god.rendering.auto_energy_debug = True
+                god.world_rendering.auto_energy_debug = True
             if (
                 self.building_preview.energy_endpoint_type
                 == constants.ENDPOINT_RESEARCH
             ):
-                god.rendering.auto_computer_debug = True
+                god.world_rendering.auto_computer_debug = True
             if self.building_preview == BuildingOD.objects.mold_sanitizer:
-                god.rendering.auto_sanitizer_debug = True
+                god.world_rendering.auto_sanitizer_debug = True
 
     def set_edit_trajectory(self, bid):
         if bid is None:
@@ -205,6 +236,24 @@ class Player(PlayerLike):
             for i, shortcut in enumerate(hotbar)
         ]
 
+    def update_health(self, health: float):
+        prev_health = self.health
+        self.health = health
+        if prev_health - self.health >= constants.DAMAGE_OVERLAY_SHOW_IF_DAMAGE_ATLEAST:
+            self.damage_time = god.world.get_ticks()
+
+    def update_physics(self, pos, vel, energy, raycast, craft_queue, pet):
+        self.pos = pygame.Vector2(pos)
+        self.vel = pygame.Vector2(vel)
+        self.energy = energy
+        self.raycast = (
+            shared.RaycastHit.from_client_data(raycast) if raycast is not None else None
+        )
+        self.craft_queue = [
+            shared.CraftQueueItem.from_client_data(data) for data in craft_queue
+        ]
+        self.pet = Pet(pet[0], (pet[1], pet[2]), pet[3]) if pet else None
+
     def frame(self):
         self.pos += self.vel * god.dt
 
@@ -212,14 +261,18 @@ class Player(PlayerLike):
         self.jumping = abs(self.vel.y) > constants.ZERO
 
         if not self.jumping:
-            if self.running and self.frames != god.assets.player_run_texs:
-                self.frames = god.assets.player_run_texs
-                self.frame_speed = constants.RUN_FRAME_SPEED
-                self.frame_index = self.frame_index % len(self.frames)
-            elif self.frames != god.assets.player_idle_texs:
-                self.frames = god.assets.player_idle_texs
-                self.frame_speed = constants.IDLE_FRAME_SPEED
-                self.frame_index = self.frame_index % len(self.frames)
+            if self.running:
+                frame_kind = constants.PLAYER_RUN
+                if self.frames is not god.assets.player_run_texs:
+                    self.frames = god.assets.player_run_texs
+                    self.frame_speed = constants.RUN_FRAME_SPEED
+                    self.frame_index = self.frame_index % len(self.frames)
+            else:
+                frame_kind = constants.PLAYER_IDLE
+                if self.frames is not god.assets.player_idle_texs:
+                    self.frames = god.assets.player_idle_texs
+                    self.frame_speed = constants.IDLE_FRAME_SPEED
+                    self.frame_index = self.frame_index % len(self.frames)
 
             if god.world.get_ticks() - self.last_frame >= self.frame_speed * 1000:
                 self.last_frame = god.world.get_ticks()
@@ -227,23 +280,28 @@ class Player(PlayerLike):
                 if self.frame_index >= len(self.frames):
                     self.frame_index = 0
                 self.texture = self.frames[self.frame_index]
+                self.frame_kind = frame_kind
         else:
             if not self.running:
                 self.texture = god.assets.player_idle_texs[-1]
+                self.frame_kind = constants.PLAYER_IDLE
             else:
                 self.texture = god.assets.player_run_texs[0]
+                self.frame_kind = constants.PLAYER_RUN
+
+        #self.frame_kind = constants.PLAYER_RUN if self.running else constants.PLAYER_IDLE
 
         if cur_frame != self.frame_index:
             god.client.mail(
                 constants.MAIL_ANIMATION_UPDATE,
-                frame_kind="run" if self.running else "idle",
+                frame_kind=self.frame_kind,
                 frame_index=self.frame_index,
             )
         if self.building_preview is not None:
             god.client.mail(
                 constants.MAIL_BUILDING_AVAILABLE,
                 building_uid=self.building_preview.uid,
-                pos=tuple(god.user_input.mouse_world),
+                pos=tuple(god.input.mouse_world),
             )
             if self.count_item(self.building_preview.item) < 1:
                 self.set_building_preview(None)

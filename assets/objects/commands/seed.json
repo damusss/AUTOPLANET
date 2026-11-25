@@ -1,0 +1,7 @@
+{
+    "display_name": "seed",
+    "description": "Get the current seed configuration of the world.",
+    "admin": false,
+    "required_args": [],
+    "optional_args": []
+}

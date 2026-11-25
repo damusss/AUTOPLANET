@@ -106,16 +106,16 @@ class BuildingInventory(CommonInventory):
 
 class Inventory(CommonInventory):
     def __init__(self, player):
-        self.player: "Player" = player
+        self.player: Player = player
         self.dirty = True
         self.slots = [
             shared.Slot(None, 0, None, i)
             for i in range(constants.INVENTORY_SLOT_COUNT)
         ]
-        self.slots[constants.INVENTORY_HAND_I].set(
+        self.hand_slot.set(
             ItemOD.objects.pickaxe, 1, [constants.INVENTORY_FILTER_CATEGORY, ["tools"]]
         )
-        self.slots[constants.INVENTORY_PET_I].set(
+        self.pet_slot.set(
             None, 0, [constants.INVENTORY_FILTER_CATEGORY, ["pets"]]
         )
         # temp testing
@@ -143,6 +143,14 @@ class Inventory(CommonInventory):
         self.add(ItemOD.objects.dev_energy_generator, 10)
         self.add(ItemOD.objects.pet_lamp, 1)
         self.add(ItemOD.objects.pet_collector, 1)
+
+    @property
+    def hand_slot(self) -> shared.Slot:
+        return self.slots[constants.INVENTORY_HAND_I]
+
+    @property
+    def pet_slot(self) -> shared.Slot:
+        return self.slots[constants.INVENTORY_PET_I]
 
     def set_dirty(self):
         self.dirty = True
@@ -260,6 +268,7 @@ class Inventory(CommonInventory):
                 source_slot.item,
                 amount,
             )
+
         self.set_dirty()
         if other_source_inventory is not None:
             other_source_inventory.set_dirty()

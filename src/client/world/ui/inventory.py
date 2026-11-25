@@ -3,7 +3,7 @@ import pygame
 from src import shared
 from src import constants
 from src.client import god
-from src.client.ui.panel import render_panel
+from src.client.world.ui.panel import render_panel
 
 
 class FloatingSlot:
@@ -17,10 +17,9 @@ class FloatingSlot:
 
     @property
     def empty(self):
-        return (
+        return self.source_slot is None or (
             self.source_slot is not None
-            and self.source_slot.item is None
-            or self.amount <= 0
+            and (self.source_slot.item is None or self.amount <= 0)
         )
 
 
@@ -80,7 +79,7 @@ class InventoryInterface:
         for i, slot in enumerate(self.pan_source):
             if i in self.right_panned_slots:
                 continue
-            if slot.hitbox.collidepoint(god.user_input.mouse_screen):
+            if slot.hitbox.collidepoint(god.input.mouse_screen):
                 source = self.floating_slot.source_slot
                 if slot.empty or (source.item == slot.item and not slot.full):
                     if slot is not source:
@@ -104,7 +103,7 @@ class InventoryInterface:
         for i, slot in enumerate(self.pan_source):
             if i in self.left_panned_slot_i:
                 continue
-            if slot.hitbox.collidepoint(god.user_input.mouse_screen):
+            if slot.hitbox.collidepoint(god.input.mouse_screen):
                 if slot.empty and slot.check_filter(self.left_pan_item):
                     self.left_panned_slot_i.add(i)
                     amount_per_slot_f = self.left_pan_amount / (
@@ -425,7 +424,7 @@ class InventoryInterface:
             render_at_zero = False
         slot.hitbox = rect
         hovering = (
-            rect.collidepoint(god.user_input.mouse_screen) and render_bg and can_hover
+            rect.collidepoint(god.input.mouse_screen) and render_bg and can_hover
         )
         if render_bg:
             render_panel(
@@ -493,10 +492,8 @@ class InventoryInterface:
                     slot.amount, "white", amount_h
                 )
                 god.font.font.outline = 1
-                amount_outline_tex, amount_outline_rect = (
-                    god.font.get_texture_and_rect(
-                        slot.amount, "black", amount_h + 2
-                    )
+                amount_outline_tex, amount_outline_rect = god.font.get_texture_and_rect(
+                    slot.amount, "black", amount_h + 2
                 )
                 god.font.font.outline = 0
                 amount_outline_tex.draw(

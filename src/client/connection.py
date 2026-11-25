@@ -1,31 +1,34 @@
 import json
 import time
 import socket
+import typing
 
 from src import shared
 from src import constants
 
+if typing.TYPE_CHECKING:
+    from src.client.client import Client
 
 class Connection:
     def __init__(self, client):
-        self.client = client
+        self.client: Client = client
         self.connected = False
         self.last_heartbeat = time.time()
 
-    def mail(self, mail, **data): ...
+    def mail(self, mail, data): ...
     def mail_connect(self): ...
 
     def frame(self):
         self.check_heartbeat()
 
     def mail_disconnect(self):
-        self.mail(constants.MAIL_DISCONNECT)
+        self.mail(constants.MAIL_DISCONNECT, {})
         self.connected = False
 
     def connection_accepted(self, mail):
         self.connected = True
         self.client.id = mail.client_id
-        self.mail(constants.MAIL_NAME, name=self.client.name)
+        self.mail(constants.MAIL_NAME, {"name":self.client.name})
 
     def force_disconnected(self):
         self.connected = False
@@ -33,7 +36,7 @@ class Connection:
 
     def check_heartbeat(self):
         if time.time() - self.last_heartbeat >= constants.HEARTBEAT:
-            self.mail(constants.MAIL_HEARTBEAT)
+            self.mail(constants.MAIL_HEARTBEAT, {"local_client_id":self.client.id})
             self.last_heartbeat = time.time()
 
 
@@ -41,12 +44,12 @@ class SocketConnection(Connection):
     def __init__(self, client):
         super().__init__(client)
         self.socket = None
-        self.buffer = ""
+        self.recv_buffer = bytearray()
 
-    def mail(self, type_, **data):
+    def mail(self, type_, data):
         if not self.connected:
             return
-        sock = {"type": type_, "client_id": self.client.id, "data": data}
+        sock = {"type": type_, "data": data}
         sock = json.dumps(sock, separators=constants.JSON_SEPS) + "\n"
         try:
             self.socket.sendall(sock.encode("utf-8"))
@@ -72,26 +75,52 @@ class SocketConnection(Connection):
     def force_disconnected(self):
         super().force_disconnected()
         self.socket = None
+        self.recv_buffer.clear()
 
     def frame(self):
         if self.socket is None:
             return
+
+        disconnected = False
         try:
             while True:
-                data = self.socket.recv(constants.SOCKET_RECV).decode("utf-8")
-                if data:
-                    while "\n" in data:
-                        cur_data, data = data.split("\n", 1)
-                        cur_data = self.buffer + cur_data
-                        self.buffer = ""
-                        sock = json.loads(cur_data)
-                        mail = shared.Mail(sock["type"], sock["client_id"], **sock["data"])
-                        if mail.valid:
-                            self.client.mailbox.put(mail)
-                    self.buffer += data
+                data_chunk = self.socket.recv(constants.SOCKET_RECV)
+                if not data_chunk:
+                    disconnected = True
+                    break
+                self.recv_buffer.extend(data_chunk)
         except BlockingIOError:
             ...
-        except ConnectionResetError, ConnectionRefusedError, ConnectionAbortedError:
+        except OSError:
+            disconnected = True
+
+        while True:
+            newline_idx = self.recv_buffer.find(b"\n")
+            if newline_idx == -1:
+                break
+
+            line = self.recv_buffer[:newline_idx]
+            del self.recv_buffer[:newline_idx+1]
+
+            if not line.strip():
+                continue
+
+            try:
+                raw_message = json.loads(line.decode("utf-8"))
+                if not isinstance(raw_message, dict):
+                    continue
+                mail_type = raw_message["type"]
+                mail_data = raw_message["data"]
+                if type(mail_type) is not int or not isinstance(mail_data, dict):
+                    continue
+            except UnicodeDecodeError, ValueError, KeyError, TypeError:
+                continue
+
+            if shared.Mail.validate(mail_type, mail_data):
+                self.client.mailbox.put(shared.Mail(mail_type, self.client.id, mail_data))
+
+        if disconnected:
             self.force_disconnected()
+            return
 
         self.check_heartbeat()
