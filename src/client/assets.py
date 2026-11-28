@@ -75,7 +75,7 @@ class FontHandler:
                 ui_height * lines,
             )
         ui_width = (texture.width / texture.height) * ui_height
-        return texture, pygame.Rect(0, 0, ui_width, ui_height)
+        return texture, pygame.FRect(0, 0, ui_width, ui_height)
 
 
 class Assets:
@@ -106,6 +106,7 @@ class Assets:
         self.load_buildings()
         self.load_building_previews()
         self.load_energy_debug()
+        self.load_main_menu()
 
     def load_world_ui(self):
         self.raycast_tex = self.load_tex("ui/raycast.png")
@@ -119,6 +120,12 @@ class Assets:
             mask = pygame.mask.from_surface(surf)
             surf = mask.to_surface(None, setcolor="white", unsetcolor=(0, 0, 0, 0))
             self.break_anim_texs.append(self.load_tex(surf))
+
+    def load_main_menu(self):
+        self.main_menu_title_planet = self.load_tex("menu/autoplanet_base.png")
+        self.main_menu_gear = self.load_tex("menu/gear.png")
+        self.main_menu_black_hole = self.load_tex("menu/black_hole.png")
+        self.main_menu_green_galaxy = self.load_tex("menu/green_galaxy.png")
 
     def load_ui(self):
         self.energy_tex = self.load_tex("ui/energy.png")

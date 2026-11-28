@@ -23,9 +23,9 @@ class World:
     def __init__(self):
         god.world = self
         self.dt = 0
-        self.seeds = {"surface": terrain.get_random_seed()}
+        self.seeds = {"surface": shared.get_random_seed()}
         for ore in terrain.DISTRIBUTION_SETTINGS:
-            self.seeds[ore.name] = terrain.get_random_2d_seed()
+            self.seeds[ore.name] = shared.get_random_2d_seed()
         self.paused = False
         self.clock = pygame.Clock()
         self.cumulative_pause_ticks = 0
@@ -275,9 +275,7 @@ class World:
             building.subscribed_client_players.append(player)
         building.refresh_interact()
 
-    def edit_bot_trajectory(
-        self, bot_id: str, target_id: str|None, kind: str
-    ):
+    def edit_bot_trajectory(self, bot_id: str, target_id: str | None, kind: str):
         if bot_id not in self.buildings:
             return
         bot: MovingBuilding = self.buildings[bot_id]
@@ -959,13 +957,11 @@ class World:
             )
             hitbox = player.hitbox
             colliding = self.get_chunks_collding_rect(hitbox, 0.1, 0.2)
-            rects = sum(
-                [
-                    chunk.tile_hitboxes + chunk.building_floor_hitboxes
-                    for chunk in colliding
-                ],
-                start=[],
-            )
+            rects = [
+                rect
+                for chunk in colliding
+                for rect in (chunk.tile_hitboxes + chunk.building_floor_hitboxes)
+            ]
             player.raycast = self.raycast(player.client_mouse_pos, player.raycast_flag)
             player.frame(rects, drops_data, moving_data)
         timerc.frame()

@@ -36,6 +36,14 @@ class Windowing:
     def viewport(self) -> pygame.Rect:
         return self.renderer.get_viewport()
 
+    @property
+    def title(self) -> str:
+        return self.window.title
+
+    @title.setter
+    def title(self, title: str):
+        self.window.title = title
+
     def frame(self):
         self.renderer.present()
         self.renderer.draw_color = "#000000"
@@ -44,7 +52,11 @@ class Windowing:
 
     def event(self, e: pygame.Event):
         if e.type == pygame.WINDOWCLOSE and e.window is self.window:
+            god.client.state.on_quit()
             self.window.destroy()
             pygame.quit()
             return "abort"
         return None
+
+    def quit(self):
+        pygame.event.post(pygame.Event(pygame.WINDOWCLOSE, window=self.window))

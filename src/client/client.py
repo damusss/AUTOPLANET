@@ -19,7 +19,6 @@ from src.client.world.rendering import WorldRendering
 from src.client.main_menu.main_menu import MainMenuState
 
 
-
 class Client:
     def __init__(self):
         god.client = self
@@ -45,7 +44,7 @@ class Client:
 
     def enter_state(self, state: WorldState | MainMenuState):
         self.state = state
-        self.state.enter()
+        self.state.on_enter()
 
     def handle_mail(self, mail: shared.Mail):
         self.last_mail = god.world.get_ticks()

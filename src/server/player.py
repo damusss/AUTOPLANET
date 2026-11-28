@@ -43,7 +43,7 @@ class Player:
         self.last_regen = 0
         self.fall_vel = 0
         self.pos_when_terminal_vel = None
-        self.admin_status = constants.FULL_ADMIN # manage this
+        self.admin_status = constants.FULL_ADMIN  # manage this
 
         self.stats_dirty = True
         self.client_frame_kind = constants.PLAYER_IDLE
@@ -142,7 +142,10 @@ class Player:
 
     def frame(self, rects, drops_data, moving_data):
         self.input_dir.x = pygame.math.lerp(
-            self.input_dir.x, self.client_input_dir.x, god.dt * 10, True
+            self.input_dir.x,
+            self.client_input_dir.x,
+            god.dt * constants.PLAYER_LERP_SPEED,
+            True,
         )
         jump_mult = 1
         prev_dir = self.input_dir.y
@@ -305,9 +308,7 @@ class Player:
                             hand_slot.item,
                         )
                         self.break_count += 1
-                    self.client.mail(
-                        constants.MAIL_BREAK_START, time=None, mult=None
-                    )
+                    self.client.mail(constants.MAIL_BREAK_START, time=None, mult=None)
         else:
             if (
                 self.client_mouse_pressing
@@ -323,7 +324,9 @@ class Player:
                     and hasattr(self.raycast.object_data, "break_requirements")
                     and (
                         self.raycast.object_data.break_requirements is None
-                        or self.inventory.hand_slot.contains_any(self.raycast.object_data.break_requirements, 1)
+                        or self.inventory.hand_slot.contains_any(
+                            self.raycast.object_data.break_requirements, 1
+                        )
                     )
                     and self.raycast.object_data.break_time_s > 0
                 ):
@@ -413,8 +416,12 @@ class Player:
                 constants.MAILARG_PET: player.pet.get_client_data()
                 if player.pet
                 else None,
-                constants.MAILARG_HAND_UID: hand_slot.item.uid if not hand_slot.empty else None,
-                constants.MAILARG_MOUSE_WORLD: shared.round_vec(player.client_mouse_pos),
+                constants.MAILARG_HAND_UID: hand_slot.item.uid
+                if not hand_slot.empty
+                else None,
+                constants.MAILARG_MOUSE_WORLD: shared.round_vec(
+                    player.client_mouse_pos
+                ),
             }
 
         self.client.connection.mail(
@@ -444,7 +451,7 @@ class Player:
             health=self.health,
         )
         self.stats_dirty = False
-        
+
     def mail_inventory(self):
         self.client.mail(
             constants.MAIL_INVENTORY,

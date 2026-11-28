@@ -86,7 +86,8 @@ class MeshRenderingLayer(RenderingLayer):
 
     def render(self, renderer: Renderer):
         screen_r = god.camera.rect_to_screen(self.rect)
-        scale_x = scale_y = screen_r.w / constants.CHUNK_SIZE
+        scale_x = screen_r.w / self.rect.w
+        scale_y = screen_r.h / self.rect.h
         tx, ty = screen_r.topleft
         matrix = [
             scale_x,

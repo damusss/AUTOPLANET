@@ -57,7 +57,10 @@ class WorldState:
     def window_resized(self):
         self.rendering.refresh_light_textures()
 
-    def enter(self):
+    def on_quit(self): ...
+
+    def on_enter(self):
+        god.camera.zoom = constants.WORLD_START_ZOOM
         shared.time_get_ticks = self.get_ticks
 
     def load_chunks(self, chunks, refresh):
@@ -93,7 +96,7 @@ class WorldState:
 
     def frame(self):
         ms = self.clock.tick(constants.CLIENT_WORLD_FPS)
-        god.dt = self.dt = (not self.paused) * (ms / 1000)
+        god.dt = self.dt = (not self.paused) * pygame.math.clamp((ms / 1000), 0, 1 / 30)
         self.cumulative_pause_ticks += self.paused * ms
 
         if self.recent_chat_messages:
@@ -107,6 +110,6 @@ class WorldState:
             other_player.frame()
 
         self.fps = self.clock.get_fps()
-        god.windowing.window.title = f"Client {self.fps:.0f} FPS"
+        god.windowing.title = f"Client {self.fps:.0f} FPS"
 
         self.rendering.render()

@@ -252,8 +252,10 @@ class ChatMessage:
             command, *_ = self.message.split(" ", 1)
             command_color = constants.CHAT_COMMAND_COLOR
             if not CommandOD.exists(command[1:]):
-                command_color = constants.CHAT_MESSAGE_COLORS[constants.CHAT_MESSAGE_ERROR]
-            for i in range(len(self.prefix), len(self.prefix)+len(command)):
+                command_color = constants.CHAT_MESSAGE_COLORS[
+                    constants.CHAT_MESSAGE_ERROR
+                ]
+            for i in range(len(self.prefix), len(self.prefix) + len(command)):
                 self.colors[i] = command_color
         for name in other_names + [self_name, constants.SELF_TAG]:
             sections = self.message.split(name)
@@ -453,6 +455,15 @@ def get_building_id():
     )
 
 
+def get_world_id():
+    return "".join(
+        [
+            random.choice(constants.WORLD_ID_ALPHABET)
+            for _ in range(constants.WORLD_ID_LEN)
+        ]
+    )
+
+
 def get_float_anim(height, time_mult, offset):
     return ((math.sin(time_get_ticks() * time_mult + offset)) + 1) / 2 * height
 
@@ -473,6 +484,14 @@ def round_vec(vec) -> tuple[float, float]:
     return round(vec[0], constants.DIGIT_PRECISION), round(
         vec[1], constants.DIGIT_PRECISION
     )
+
+
+def get_random_seed():
+    return random.randint(0, int(10e6))
+
+
+def get_random_2d_seed():
+    return get_random_seed(), get_random_seed()
 
 
 def log(*args, **kwargs):

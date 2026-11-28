@@ -218,11 +218,3 @@ def get_biome_handler(wy, surface_height):
             return func, rel_y
         rel_y -= height
     return last_biome_handler, rel_y
-
-
-def get_random_seed():
-    return random.randint(0, int(10e6))
-
-
-def get_random_2d_seed():
-    return get_random_seed(), get_random_seed()

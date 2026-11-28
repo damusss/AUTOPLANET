@@ -10,7 +10,7 @@ class Input:
         self.mouse_world = pygame.Vector2()
 
         # temp connect to server
-        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
+        # pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
 
     def event(self, event: pygame.Event):
         state_input = god.client.state.input

@@ -117,7 +117,7 @@ class RaycastInfoUI:
         if raycast.filter == constants.INVENTORY_FILTER_SENTINEL_SHORTCUT:
             text = "Shortcut slot."
         elif raycast.filter[0] == constants.INVENTORY_FILTER_CATEGORY:
-            text = f"Slot Category Whitelist: {', '.join([constants.ITEM_CATEGORY_NAMES[cat] for cat in raycast.filter[1]])}"
+            text = f"Only {', '.join([constants.ITEM_CATEGORY_NAMES[cat] for cat in raycast.filter[1]])}"
         elif raycast.filter[0] == constants.INVENTORY_FILTER_READONLY:
             text = "Slot is read-only."
         elif raycast.filter[0] == constants.INVENTORY_FILTER_WHITELIST:

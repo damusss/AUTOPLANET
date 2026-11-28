@@ -497,7 +497,6 @@ class CommandOD(ObjectData, type_name="Command"):
             self.alias_for = CommandOD.get(self.alias_for)
 
 
-
 class BigStar(ObjectSingleton):
     size_range: tuple[float, float]
     dust_scale: float
