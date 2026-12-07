@@ -476,15 +476,17 @@ class DummyOD(ObjectData, type_name="Dummy"): ...
 class CommandOD(ObjectData, type_name="Command"):
     DEFAULTS = {
         "alias_for": None,
-        "admin": True,
+        "category": "tbd",
         "required_args": None,
         "optional_args": None,
+        "unlimited_args": False
     }
 
     alias_for: "CommandOD|None"
-    admin: bool
+    category: str
     required_args: list[str]
     optional_args: list[str]
+    unlimited_args: bool
 
     def setup(self):
         if self.required_args is None:

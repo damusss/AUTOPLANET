@@ -10,11 +10,14 @@ class Camera:
         self.zoom = 1.0
         self.pos = pygame.Vector2()
 
-    def frame(self, pos: pygame.Vector2):
+    def frame(self, pos: pygame.Vector2, y_centered=False):
         player_to_screen = self.to_screen(pos)
         x_limit = god.windowing.width / constants.CAMERA_LIMIT_DIV
         x_fill = self.size_to_world(god.windowing.width / 2 - x_limit)
-        y_limit = god.windowing.height / constants.CAMERA_LIMIT_DIV
+        y_limit_div = constants.CAMERA_LIMIT_DIV
+        if y_centered:
+            y_limit_div = 2
+        y_limit = god.windowing.height / y_limit_div
         y_fill = self.size_to_world(god.windowing.height / 2 - y_limit)
 
         if player_to_screen.x <= x_limit:

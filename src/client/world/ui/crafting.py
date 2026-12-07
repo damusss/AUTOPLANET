@@ -4,7 +4,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD
-from src.client.world.ui.panel import render_panel_outline, render_panel_bg
+from src.client.panel import render_panel_outline, render_panel_bg
 
 
 class CraftingInterface:

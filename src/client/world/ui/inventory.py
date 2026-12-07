@@ -3,7 +3,7 @@ import pygame
 from src import shared
 from src import constants
 from src.client import god
-from src.client.world.ui.panel import render_panel
+from src.client.panel import render_panel
 
 
 class FloatingSlot:

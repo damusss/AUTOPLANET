@@ -1,0 +1,7 @@
+{
+    "display_name": "disconnect",
+    "description": "Disconnects from the server.",
+    "category": "public",
+    "required_args": [],
+    "optional_args": []
+}

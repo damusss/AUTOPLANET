@@ -1,0 +1,7 @@
+{
+    "display_name": "mute",
+    "description": "Mutes all chat messages from a player, including commands.",
+    "category": "governance",
+    "required_args": ["A player tag (/help @)."],
+    "optional_args": ["Time in seconds after which the player will be automatically unmuted."]
+}

@@ -1,3 +1,4 @@
+import json
 import typing
 
 import pygame
@@ -6,7 +7,6 @@ from src import shared
 from src import constants
 from src.server import god
 from src.timerc import timerc
-from src.server import terrain
 from src.server import building as building_def
 from src.server import buildings
 from src.object_data import TileOD, BuildingOD, ItemOD, VegetationOD, DummyOD
@@ -14,21 +14,24 @@ from src.server.drop import Drop
 from src.server.mold import MoldSystem
 from src.server.chunk import Chunk
 from src.server.player import Player
+from src.server.terrain import Terrain
 from src.server.research import Research
 from src.server.energy import EnergyConn, EnergyPlant
 from src.server.building import StaticBuilding, MovingBuilding
 
 
 class World:
-    def __init__(self):
+    def __init__(self, world_id: str):
         god.world = self
         self.dt = 0
-        self.seeds = {"surface": shared.get_random_seed()}
-        for ore in terrain.DISTRIBUTION_SETTINGS:
-            self.seeds[ore.name] = shared.get_random_2d_seed()
         self.paused = False
         self.clock = pygame.Clock()
         self.cumulative_pause_ticks = 0
+        self.world_id = world_id
+        with open(constants.DATA_ROOT/f"worlds/{world_id}/metadata.json") as metadata_file:
+            metadata = json.load(metadata_file)
+            self.master_seed = metadata["master_seed"]
+        self.terrain = Terrain(self.master_seed)
         self.players: dict[int, Player] = {}
         self.chunks: dict[str, Chunk] = {}
         self.buildings: dict[str, StaticBuilding | MovingBuilding] = {}
@@ -856,13 +859,7 @@ class World:
                         self.dummy_od,
                         tile_pos,
                         None,
-                        [
-                            player.client.id,
-                            player.client.name,
-                            player.health,
-                            player.client_frame_kind,
-                            player.client_frame_index,
-                        ],
+                        player.get_raycast_data(),
                     )
             for moving_id in chunk.moving_building_ids:
                 if moving_id in self.buildings:

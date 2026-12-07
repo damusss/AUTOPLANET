@@ -8,7 +8,7 @@ from src.client import god
 from src.object_data import ItemOD, BuildingOD
 from src.client.world.ui import buildings
 from src.client.world.ui.chat import ChatUI
-from src.client.world.ui.panel import render_panel_bg, render_panel_outline
+from src.client.panel import render_panel_bg, render_panel_outline
 from src.client.world.ui.raycast_info import RaycastInfoUI
 from src.client.world.ui.inventory import FloatingSlot
 from src.client.world.ui.crafting import CraftingInterface

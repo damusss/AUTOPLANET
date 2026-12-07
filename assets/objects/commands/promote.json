@@ -1,0 +1,11 @@
+{
+    "display_name": "promote",
+    "description": "Grants a player a tier with higher priviledges.",
+    "category": "governance",
+    "required_args": [
+        "A player tag (/help @)."
+    ],
+    "optional_args": [
+        "A tier lower than yours, higher than theirs between elevated_player/elevated-player, mod/moderator, admin/administrator, coowner/co_owner/co-owner (1 tier higher by default)."
+    ]
+}

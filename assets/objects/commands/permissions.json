@@ -1,0 +1,7 @@
+{
+    "display_name": "permissions",
+    "description": "Checks whether you have enough permissions to run a command.",
+    "category": "public",
+    "required_args": ["A command name."],
+    "optional_args": ["A player tag (/help @) as the command's target if the command expects one."]
+}

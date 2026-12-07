@@ -1,0 +1,7 @@
+{
+    "display_name": "kill",
+    "description": "Kills a player.",
+    "category": "intrusive",
+    "required_args": ["A player tag (/help @)."],
+    "optional_args": []
+}

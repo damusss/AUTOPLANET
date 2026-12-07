@@ -4,6 +4,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import BigStar
+from src.client.main_menu.ui import MainMenuUI
 
 if constants.NEW_RENDER:
     from pygame._render import Texture
@@ -15,6 +16,7 @@ class MainMenuRendering:
     def __init__(self):
         self.renderer = god.windowing.renderer
         self.scene = god.main_menu_scene
+        self.ui = MainMenuUI()
 
     def render(self):
         self.render_background()
@@ -22,8 +24,11 @@ class MainMenuRendering:
         self.render_quit()
         self.render_play()
         self.render_back()
+        self.render_localhost()
         self.render_new()
+        self.render_planets()
         self.render_player()
+        self.ui.render()
 
     def render_player(self):
         if self.scene.anim_started and god.camera.zoom >= 10:
@@ -62,14 +67,45 @@ class MainMenuRendering:
         t2.draw(None, pb)
         """
 
-    def render_new(self):
+    def render_planets(self):
         if self.scene.mode != constants.MAIN_MENU_PLAY:
             return
 
-        god.assets.main_menu_gear.draw(
-            None,
-            god.camera.rect_to_screen(self.scene.new_rect),
-            angle=self.scene.new_gear_angle,
+        for world_id, data in self.scene.planets_data.items():
+            self.render_texture_and_shadow(
+                data["planet_icon"], data["rect"], data["shadow_rect"]
+            )
+            god.assets.particle_tex.color = "black"
+            god.assets.particle_tex.alpha = 180
+            god.assets.particle_tex.draw(
+                None, god.camera.rect_to_screen(data["name_shadow_rect"])
+            )
+            data["name_texture"].draw(
+                None, god.camera.rect_to_screen(data["name_rect"])
+            )
+            if (
+                god.main_menu_scene.anim_started
+                and god.main_menu_scene.anim_name == "planet_join"
+            ):
+                continue
+            if god.main_menu_scene.player.hovering_world_id == world_id:
+                if god.main_menu.localhost_listener_available:
+                    self.scene.planet_cant_play_tex.draw(
+                        None, god.camera.rect_to_screen(data["cant_play_rect"])
+                    )
+                else:
+                    self.scene.planet_help_tex.draw(
+                        None, god.camera.rect_to_screen(data["help_rect"])
+                    )
+
+    def render_new(self):
+        if self.scene.mode != constants.MAIN_MENU_PLAY:
+            return
+        self.render_texture_and_shadow(
+            god.assets.main_menu_gear,
+            self.scene.new_rect,
+            self.scene.new_gear_shadow_rect,
+            self.scene.new_gear_angle,
         )
         god.assets.particle_tex.color = "black"
         god.assets.particle_tex.alpha = 180
@@ -79,12 +115,53 @@ class MainMenuRendering:
         self.scene.new_text_texture.draw(
             None, god.camera.rect_to_screen(self.scene.new_text_rect)
         )
+        if god.main_menu_scene.player.hovering_new:
+            self.scene.new_help_tex.draw(
+                None, god.camera.rect_to_screen(self.scene.new_help_rect)
+            )
+
+    def render_localhost(self):
+        if (
+            self.scene.mode != constants.MAIN_MENU_PLAY
+            or not god.main_menu.localhost_listener_available
+        ):
+            return
+
+        god.assets.dust_star_particle_tex.color = (
+            constants.MAIN_MENU_LOCALHOST_PLANET_DUST_COLOR
+        )
+        god.assets.dust_star_particle_tex.draw(
+            None, god.camera.rect_to_screen(self.scene.localhost_dust_rect)
+        )
+        god.assets.main_menu_ringed_planet.draw(
+            None, god.camera.rect_to_screen(self.scene.localhost_rect)
+        )
+
+        if self.scene.anim_started and self.scene.anim_name == "localhost_join":
+            return
+
+        god.assets.particle_tex.color = "black"
+        god.assets.particle_tex.alpha = 180
+        god.assets.particle_tex.draw(
+            None, god.camera.rect_to_screen(self.scene.localhost_shadow_rect)
+        )
+        self.scene.localhost_text_tex.draw(
+            None, god.camera.rect_to_screen(self.scene.localhost_text_rect)
+        )
 
     def render_back(self):
         if self.scene.mode != constants.MAIN_MENU_PLAY:
             return
 
-        god.assets.main_menu_green_galaxy.draw(
+        god.assets.dust_star_particle_tex.color = (
+            constants.MAIN_MENU_BLUE_GALAXY_DUST_COLOR
+        )
+        god.assets.dust_star_particle_tex.draw(
+            None,
+            god.camera.rect_to_screen(self.scene.back_dust_rect),
+            angle=constants.MAIN_MENU_GALAXY_DUST_ANGLE,
+        )
+        god.assets.main_menu_blue_galaxy.draw(
             None, god.camera.rect_to_screen(self.scene.back_rect)
         )
 
@@ -104,6 +181,14 @@ class MainMenuRendering:
         if self.scene.mode != constants.MAIN_MENU_TITLE:
             return
 
+        god.assets.dust_star_particle_tex.color = (
+            constants.MAIN_MENU_GREEN_GALAXY_DUST_COLOR
+        )
+        god.assets.dust_star_particle_tex.draw(
+            None,
+            god.camera.rect_to_screen(self.scene.play_dust_rect),
+            angle=constants.MAIN_MENU_GALAXY_DUST_ANGLE,
+        )
         god.assets.main_menu_green_galaxy.draw(
             None, god.camera.rect_to_screen(self.scene.play_rect)
         )
@@ -172,7 +257,8 @@ class MainMenuRendering:
         )
 
     def render_background(self):
-        self.scene.stars_layer.render(self.renderer)
+        for star_layer in self.scene.star_layers:
+            star_layer.render(self.renderer)
         for dust_layer in self.scene.dust_layers:
             dust_layer.render(self.renderer)
 

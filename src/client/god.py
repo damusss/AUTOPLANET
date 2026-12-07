@@ -16,6 +16,7 @@ if typing.TYPE_CHECKING:
     from src.client.main_menu.main_menu import MainMenuState
     from src.client.main_menu.input import MainMenuInput
     from src.client.main_menu.scene import MainMenuScene
+    from src.client.main_menu.ui import MainMenuUI
 
 dt: float = 0
 unit_px: float = 0
@@ -36,3 +37,4 @@ ui: ScreenUI = None
 main_menu: MainMenuState = None
 main_menu_input: MainMenuInput = None
 main_menu_scene: MainMenuScene = None
+main_menu_ui: MainMenuUI = None

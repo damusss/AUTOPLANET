@@ -1,7 +1,7 @@
 {
     "display_name": "hello",
     "description": "Greets a player or everyone.",
-    "admin": false,
+    "category": "public",
     "required_args": [],
-    "optional_args": ["The optional player tag or @self (everyone by default)."]
+    "optional_args": ["A player tag (/help @) (everyone by default)."]
 }

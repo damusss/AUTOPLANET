@@ -6,7 +6,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import BuildingOD, ItemOD, DummyOD
-from src.client.world.ui.panel import render_panel_bg
+from src.client.panel import render_panel_bg
 
 if constants.NEW_RENDER:
     from pygame._render import Renderer

@@ -4,7 +4,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ResearchNodeOD
-from src.client.world.ui.panel import render_panel, render_rect_bg, get_corner_bg_texture
+from src.client.panel import render_panel, render_rect_bg, get_corner_bg_texture
 
 if constants.NEW_RENDER:
     from pygame._render import Texture

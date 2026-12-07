@@ -37,7 +37,7 @@ class FontHandler:
     def get_char_width(self, char: str, ui_height):
         if char not in self.charset:
             return None
-        return self.charset[char]*(ui_height/self.font.point_size)
+        return self.charset[char] * (ui_height / self.font.point_size)
 
     def resize_wraplength(self, wraplength, text_height):
         return wraplength * (self.font.point_size / text_height)
@@ -60,13 +60,13 @@ class FontHandler:
         return tex, int(tex.height / self.font.point_size)
 
     def get_texture_and_rect(
-        self, text, color, ui_height, ui_wraplength=0
-    ) -> tuple[Texture, pygame.Rect]:
+            self, text, color, ui_height, ui_wraplength=0
+    ) -> tuple[Texture, pygame.FRect]:
         texture, lines = self.get_texture(
             text, color, self.resize_wraplength(ui_wraplength, ui_height)
         )
         if lines > 1:
-            return texture, pygame.Rect(
+            return texture, pygame.FRect(
                 0,
                 0,
                 ui_wraplength
@@ -126,6 +126,12 @@ class Assets:
         self.main_menu_gear = self.load_tex("menu/gear.png")
         self.main_menu_black_hole = self.load_tex("menu/black_hole.png")
         self.main_menu_green_galaxy = self.load_tex("menu/green_galaxy.png")
+        self.main_menu_blue_galaxy = self.load_tex("menu/blue_galaxy.png")
+        self.main_menu_ringed_planet = self.load_tex("menu/ringed_planet.png")
+        self.main_menu_planet_icons: list[Texture] = []
+        for name in os.listdir("assets/images/menu/planet_icons"):
+            tex = self.load_tex(f"menu/planet_icons/{name}")
+            self.main_menu_planet_icons.append(tex)
 
     def load_ui(self):
         self.energy_tex = self.load_tex("ui/energy.png")
@@ -150,7 +156,7 @@ class Assets:
         self.dust_black_hole_particle_tex.alpha = int(0.8 * 255)
 
     def load_big_stars(
-        self,
+            self,
     ):
         self.black_hole_tex = self.load_tex("stars/black_hole.png")
         self.big_star_texs = []
@@ -376,9 +382,10 @@ class Assets:
         color.a = constants.ENERGY_DEBUG_ALPHA
 
         self.energy_debug_texs: dict[str, Texture] = {}
-        for building_od in [BuildingOD.objects.energy_plant, BuildingOD.objects.energy_transmitter, BuildingOD.objects.dev_energy_generator]:
+        for building_od in [BuildingOD.objects.energy_plant, BuildingOD.objects.energy_transmitter,
+                            BuildingOD.objects.dev_energy_generator]:
             radius = building_od.energy_radius
-            surf = pygame.Surface((radius*2, radius*2), pygame.SRCALPHA)
+            surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
             pygame.draw.circle(surf, "white", (radius, radius), radius)
             tex = self.load_tex(surf)
             tex.color = color

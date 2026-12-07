@@ -4,6 +4,165 @@ from src import constants
 from src.client import god
 
 
+class EntryLine:
+    ALL_WORLD_ENTRYLINES = []
+    ALL_MAIN_MENU_ENTRYLINES = []
+
+    def __init__(self, main_menu, text_h_mult, text, placeholder, character_limit=None, extra_data=None, on_submit=None):
+        self.text: str = text
+        self.cursor = len(self.text)
+        self.placeholder = placeholder
+        self.text_h_mult = text_h_mult
+        self.rect = pygame.Rect()
+        self.focused = False
+        self.cursor_visible = True
+        self.last_blink = 0
+        self.character_limit = character_limit
+        self.extra_data = extra_data
+        self.on_submit = on_submit
+        self.error = False
+
+        self.all_list = (
+            EntryLine.ALL_MAIN_MENU_ENTRYLINES
+            if main_menu
+            else EntryLine.ALL_WORLD_ENTRYLINES
+        )
+        self.all_list.append(self)
+
+    @property
+    def color(self):
+        if self.error:
+            return constants.RED_BAD
+        if not self.text:
+            return constants.UI_INFO_DESCR_COL
+        return "white"
+
+    @property
+    def outline_alpha(self):
+        if self.focused:
+            return constants.OPAQUE
+        return constants.UI_PANEL_OUTLINE_ALPHA
+
+    @property
+    def do_show_cursor(self):
+        return self.cursor_visible and self.focused
+
+    def textinput_event(self, text):
+        self.insert_text(text)
+
+    def keydown_event(self, key, keymod):
+        if keymod & pygame.KMOD_CTRL:
+            if key == pygame.K_c:
+                self.blink()
+                pygame.scrap.put_text(self.text)
+            elif key == pygame.K_v:
+                self.blink()
+                self.insert_text(pygame.scrap.get_text())
+        elif keymod & pygame.KMOD_SHIFT:
+            if key == pygame.K_BACKSPACE:
+                self.blink()
+                self.text = ""
+                self.cursor = 0
+                self.error = False
+        else:
+            if key == pygame.K_LEFT:
+                self.blink()
+                if self.cursor > 0:
+                    self.cursor -= 1
+            elif key == pygame.K_RIGHT:
+                self.blink()
+                if self.cursor < len(self.text):
+                    self.cursor += 1
+            elif key == pygame.K_UP:
+                self.cursor = 0
+                self.blink()
+            elif key == pygame.K_DOWN:
+                self.cursor = len(self.text)
+                self.blink()
+            elif key == pygame.K_BACKSPACE:
+                self.blink()
+                if self.error:
+                    self.set_text("")
+                else:
+                    if self.cursor > 0:
+                        self.text = self.text[: self.cursor - 1] + self.text[self.cursor :]
+                        self.cursor -= 1
+            elif key == pygame.K_DELETE:
+                self.blink()
+                if self.error:
+                    self.set_text("")
+                else:
+                    if self.cursor < len(self.text):
+                        self.text = self.text[: self.cursor] + self.text[self.cursor + 1 :]
+
+    def insert_text(self, text):
+        if self.error:
+            self.set_text("")
+        if not text:
+            return
+        if self.character_limit is not None:
+            available = self.character_limit - len(self.text)
+            extra = len(text) - available
+            if extra > 0:
+                if extra == len(text):
+                    return
+                text = text[: len(text) - extra]
+        self.text = self.text[: self.cursor] + text + self.text[self.cursor :]
+        self.cursor += len(text)
+
+    def set_text(self, text, error=False):
+        self.text = text
+        self.cursor = len(self.text)
+        self.error = error
+        if error:
+            for entry in self.all_list:
+                entry.focused = False
+            self.focused = True
+
+    def blink(self):
+        self.cursor_visible = True
+        self.last_blink = pygame.time.get_ticks()
+
+    def update(self, rect, clicked):
+        self.rect = rect
+        if clicked:
+            if self.rect.collidepoint(god.input.mouse_screen):
+                for entry in self.all_list:
+                    entry.focused = False
+                self.focused = True
+                self.blink()
+            else:
+                self.focused = False
+
+        if (
+            pygame.time.get_ticks() - self.last_blink
+            >= constants.UI_ENTRY_LINE_BLINK_COOLDOWN
+        ):
+            self.last_blink = pygame.time.get_ticks()
+            self.cursor_visible = not self.cursor_visible
+
+        text_h = self.rect.height * self.text_h_mult
+        draw_text = self.text
+        if self.text == "":
+            draw_text = self.placeholder
+        text_tex, text_rect = god.font.get_texture_and_rect(draw_text, "white", text_h)
+        spacing = self.rect.height - text_h
+        text_rect = text_rect.move_to(
+            midleft=(self.rect.left + spacing, self.rect.centery)
+        )
+        cursor_text = self.text[: self.cursor]
+        if cursor_text:
+            left_size = god.font.get_texture_and_rect(cursor_text, "white", text_h)[
+                1
+            ].width
+        else:
+            left_size = 0
+        cursor_rect = pygame.Rect(0, 0, 2, text_h).move_to(
+            midleft=(text_rect.left + left_size, text_rect.centery)
+        )
+        return text_tex, text_rect, cursor_rect
+
+
 class IconButton:
     def __init__(self, icon_name, corner_size, icon_mult=1):
         self.icon_name = icon_name

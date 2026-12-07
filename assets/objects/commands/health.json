@@ -1,7 +1,7 @@
 {
     "display_name": "health",
     "description": "Modifies a player's health.",
-    "admin": true,
-    "required_args": ["'add' or 'remove'", "A player tag or @self", "The amount of health to add or remove."],
-    "optional_args": []
+    "category": "tbd",
+    "required_args": ["'add', 'remove', 'get', or 'set'.", "A player tag (/help @)."],
+    "optional_args": ["The amount of health to add/remove/set when the mode is not 'get'."]
 }

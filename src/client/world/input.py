@@ -160,7 +160,7 @@ class WorldInput:
                 )
 
     def event_textinput(self, event: pygame.Event):
-        if not self.chat_open:
+        if not self.chat_open or god.client.muted:
             return
         if self.chat_open_frame == 1:
             self.chat_open_frame = 0
@@ -169,6 +169,8 @@ class WorldInput:
 
     def event_keydown(self, event: pygame.Event):
         if self.chat_open:
+            if god.client.muted:
+                return
             if event.key == pygame.K_ESCAPE or event.key == pygame.K_TAB:
                 self.close_chat(clear_recent=True)
             elif event.key == pygame.K_RETURN:
@@ -182,11 +184,7 @@ class WorldInput:
                         message=message,
                     )
             if event.mod & pygame.KMOD_CTRL:
-                if event.key == pygame.K_BACKSPACE:
-                    self.chat_buffer = ""
-                    self.chat_cursor = 0
-                    self.chat_blink()
-                elif event.key == pygame.K_c:
+                if event.key == pygame.K_c:
                     pygame.scrap.put_text(self.chat_buffer)
                 elif event.key == pygame.K_v:
                     self.chat_insert(pygame.scrap.get_text())
@@ -200,6 +198,11 @@ class WorldInput:
                 elif event.key == pygame.K_DOWN:
                     if self.chat_message_offset > 0:
                         self.chat_message_offset -= 1
+            elif event.mod & pygame.KMOD_SHIFT:
+                if event.key == pygame.K_BACKSPACE:
+                    self.chat_buffer = ""
+                    self.chat_cursor = 0
+                    self.chat_blink()
             else:
                 move = 0
                 if event.key == pygame.K_LEFT:
@@ -236,13 +239,21 @@ class WorldInput:
             elif event.key == pygame.K_F1:
                 god.world_rendering.energy_debug = not god.world_rendering.energy_debug
             elif event.key == pygame.K_F2:
-                god.world_rendering.trajectory_debug = not god.world_rendering.trajectory_debug
+                god.world_rendering.trajectory_debug = (
+                    not god.world_rendering.trajectory_debug
+                )
             elif event.key == pygame.K_F3:
-                god.world_rendering.computer_debug = not god.world_rendering.computer_debug
+                god.world_rendering.computer_debug = (
+                    not god.world_rendering.computer_debug
+                )
             elif event.key == pygame.K_F4:
-                god.world_rendering.potential_debug = not god.world_rendering.potential_debug
+                god.world_rendering.potential_debug = (
+                    not god.world_rendering.potential_debug
+                )
             elif event.key == pygame.K_F5:
-                god.world_rendering.sanitizer_debug = not god.world_rendering.sanitizer_debug
+                god.world_rendering.sanitizer_debug = (
+                    not god.world_rendering.sanitizer_debug
+                )
             elif event.key == pygame.K_p:
                 god.client.mail(constants.MAIL_TOGGLE_PAUSE)
             elif event.key == pygame.K_z:
@@ -272,21 +283,20 @@ class WorldInput:
                 self.chat_open = True
                 self.chat_open_frame = 1
                 self.chat_blink()
-                pygame.key.set_repeat(*constants.KEY_REPEAT)
+                god.input.need_key_repeat_active()
                 god.ui.overlay_menu_func = None
                 god.ui.close_any_menu()
             elif event.key == pygame.K_ESCAPE:
-                if god.ui.inventory_open and god.ui.overlay_menu_func is not None:
-                    god.ui.overlay_menu_func = None
+                if event.mod & pygame.KMOD_SHIFT:
+                    god.world.disconnect()
                 else:
-                    god.player.set_building_preview(None)
-                    god.player.set_edit_trajectory(None)
-                    god.world_rendering.energy_debug = False
-                    god.world_rendering.trajectory_debug = False
-                    god.world_rendering.computer_debug = False
-                    god.world_rendering.potential_debug = False
-                    god.world_rendering.sanitizer_debug = False
-                    god.ui.close_any_menu()
+                    if god.ui.inventory_open and god.ui.overlay_menu_func is not None:
+                        god.ui.overlay_menu_func = None
+                    else:
+                        god.player.set_building_preview(None)
+                        god.player.set_edit_trajectory(None)
+                        god.world_rendering.close_debug_layers()
+                        god.ui.close_any_menu()
             elif event.key == pygame.K_q:
                 god.player.set_building_preview(None)
                 god.player.set_edit_trajectory(None)
@@ -305,7 +315,7 @@ class WorldInput:
         if self.chat_open:
             self.chat_message_offset = 0
             self.chat_open = False
-            pygame.key.set_repeat()
+            god.input.need_key_repeat_inactive()
             if clear_recent:
                 god.world.recent_chat_messages.clear()
 
@@ -372,10 +382,7 @@ class WorldInput:
             >= constants.DRAG_PLACE_START_COOLDOWN
         ):
             self.drag_enabled = True
-            if (
-                god.input.mouse_world.distance_squared_to(self.place_pos)
-                > 0.45 * 0.45
-            ):
+            if god.input.mouse_world.distance_squared_to(self.place_pos) > 0.45 * 0.45:
                 self.place_pos = god.input.mouse_world
                 god.client.mail(
                     constants.MAIL_PLACE_BUILDING,
@@ -397,6 +404,4 @@ class WorldInput:
             god.client.mail(constants.MAIL_INPUT_DIR, dir=tuple(input_dir))
 
         if mouse_difference:
-            god.client.mail(
-                constants.MAIL_MOUSE_POS, pos=tuple(god.input.mouse_world)
-            )
+            god.client.mail(constants.MAIL_MOUSE_POS, pos=tuple(god.input.mouse_world))

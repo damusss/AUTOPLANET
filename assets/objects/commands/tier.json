@@ -1,0 +1,7 @@
+{
+    "display_name": "tier",
+    "description": "Inspect someone's tier",
+    "category": "public",
+    "required_args": ["A player tag (/help @)"],
+    "optional_args": []
+}

@@ -5,4 +5,5 @@ dependencies = [
     "noise>=1.2.2",
     "psutil>=7.2.2",
     "setuptools>=84.2.1",
+    "ruff>=0.17.6",
 ]

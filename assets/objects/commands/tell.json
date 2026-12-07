@@ -1,0 +1,8 @@
+{
+    "display_name": "tell",
+    "description": "Send a message visible to only one player.",
+    "category": "public",
+    "required_args": ["A player tag (/help @).", "The message."],
+    "optional_args": [],
+    "unlimited_args": true
+}

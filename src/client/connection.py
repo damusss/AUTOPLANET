@@ -2,12 +2,14 @@ import json
 import time
 import socket
 import typing
+import psutil
 
 from src import shared
 from src import constants
 
 if typing.TYPE_CHECKING:
     from src.client.client import Client
+
 
 class Connection:
     def __init__(self, client):
@@ -21,14 +23,18 @@ class Connection:
     def frame(self):
         self.check_heartbeat()
 
+    def disconnect(self):
+        self.connected = False
+        self.client.id = -1
+
     def mail_disconnect(self):
         self.mail(constants.MAIL_DISCONNECT, {})
-        self.connected = False
+        self.disconnect()
 
     def connection_accepted(self, mail):
         self.connected = True
         self.client.id = mail.client_id
-        self.mail(constants.MAIL_NAME, {"name":self.client.name})
+        # self.mail(constants.MAIL_NAME, {"name": self.client.name})
 
     def force_disconnected(self):
         self.connected = False
@@ -36,7 +42,7 @@ class Connection:
 
     def check_heartbeat(self):
         if time.time() - self.last_heartbeat >= constants.HEARTBEAT:
-            self.mail(constants.MAIL_HEARTBEAT, {"local_client_id":self.client.id})
+            self.mail(constants.MAIL_HEARTBEAT, {"local_client_id": self.client.id})
             self.last_heartbeat = time.time()
 
 
@@ -60,16 +66,19 @@ class SocketConnection(Connection):
         if self.connected:
             return
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.socket.connect(
+        self.socket.setblocking(False)
+        self.socket.connect_ex(
             (constants.CLIENT_SOCKET_ADDR, constants.CLIENT_SOCKET_PORT)
         )
-        self.socket.setblocking(False)
+        # self.socket.connect(
+        #    (constants.CLIENT_SOCKET_ADDR, constants.CLIENT_SOCKET_PORT)
+        # )
         shared.log(
             f"[C] Client socket initialized and bound to {constants.CLIENT_SOCKET_ADDR}:{constants.CLIENT_SOCKET_PORT}"
         )
 
-    def mail_disconnect(self):
-        super().mail_disconnect()
+    def disconnect(self):
+        super().disconnect()
         self.socket = None
 
     def force_disconnected(self):
@@ -100,7 +109,7 @@ class SocketConnection(Connection):
                 break
 
             line = self.recv_buffer[:newline_idx]
-            del self.recv_buffer[:newline_idx+1]
+            del self.recv_buffer[: newline_idx + 1]
 
             if not line.strip():
                 continue
@@ -117,10 +126,39 @@ class SocketConnection(Connection):
                 continue
 
             if shared.Mail.validate(mail_type, mail_data):
-                self.client.mailbox.put(shared.Mail(mail_type, self.client.id, mail_data))
+                self.client.mailbox.put(
+                    shared.Mail(mail_type, self.client.id, mail_data)
+                )
 
         if disconnected:
             self.force_disconnected()
             return
 
         self.check_heartbeat()
+
+    def is_tcp_port_listening(self, port: int, host: str) -> bool:
+        target_ip = socket.gethostbyname(host)
+        valid_ips = {target_ip, "0.0.0.0"}
+
+        def matches(conn) -> bool:
+            return (
+                conn.status == psutil.CONN_LISTEN
+                and bool(conn.laddr)
+                and conn.laddr.port == port
+                and conn.laddr.ip in valid_ips
+            )
+
+        try:
+            return any(matches(c) for c in psutil.net_connections(kind="tcp4"))
+        except psutil.AccessDenied:  # macOS without root
+            for proc in psutil.process_iter():
+                try:
+                    if any(matches(c) for c in proc.net_connections(kind="tcp4")):
+                        return True
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    psutil.ZombieProcess,
+                ):
+                    continue
+            return False

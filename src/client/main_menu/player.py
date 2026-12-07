@@ -21,6 +21,8 @@ class MainMenuPlayer:
         self.frame_speed = constants.IDLE_FRAME_SPEED
         self.frames = god.assets.player_idle_texs
         self.texture = self.frames[0]
+        self.hovering_world_id = None
+        self.hovering_new = False
         self.angle = 0
 
     @property
@@ -38,6 +40,23 @@ class MainMenuPlayer:
     def circle_hitbox(self):
         hitbox = self.hitbox
         return hitbox.center, max(hitbox.size) / 2
+
+    def reset_velocity(self):
+        self.angle = 0
+        self.vel = pygame.Vector2()
+        self.slide_vel_x = 0
+        self.input_dir = pygame.Vector2()
+
+    def start_pos(self, feet_pos=None):
+        self.reset_velocity()
+        hitbox = self.hitbox
+        center = pygame.Vector2(hitbox.center)
+        if feet_pos is None:
+            circle = god.main_menu_scene.title_gear_planet_circle
+            hitbox.midbottom = (circle[0].x, circle[0].y - circle[1])
+        else:
+            hitbox.midbottom = feet_pos
+        self.pos += hitbox.center - center
 
     def frame(
         self,
@@ -66,11 +85,16 @@ class MainMenuPlayer:
         else:
             self.input_dir.y = 0
 
-        self.vel.x = self.input_dir.x * constants.PLAYER_SPEED + self.slide_vel_x
+        speed = constants.MAIN_MENU_PLAYER_SPEED
+        if god.main_menu_input.speed_modifier:
+            speed *= 2
+        self.vel.x = self.input_dir.x * speed + self.slide_vel_x
         self.vel.y += constants.GRAVITY * god.dt
 
         if abs(self.input_dir.y) > constants.ZERO:
-            self.vel.y += self.input_dir.y * constants.PLAYER_JUMP_SPEED * god.dt
+            self.vel.y += (
+                self.input_dir.y * constants.MAIN_MENU_PLAYER_JUMP_SPEED * god.dt
+            )
 
         self.vel.y = pygame.math.clamp(
             self.vel.y, constants.PLAYER_MAX_VEL, constants.PLAYER_TERMINAL_VEL
@@ -87,16 +111,7 @@ class MainMenuPlayer:
             on_circle and self.running
         )
 
-        if god.main_menu_scene.mode == constants.MAIN_MENU_TITLE:
-            if self.hitbox.colliderect(god.main_menu_scene.play_text_rect):
-                god.main_menu_scene.on_play_collide()
-        elif god.main_menu_scene.mode == constants.MAIN_MENU_PLAY:
-            if self.hitbox.colliderect(god.main_menu_scene.back_text_rect):
-                god.main_menu_scene.on_back_collide()
-            elif self.hitbox.colliderect(god.main_menu_scene.new_text_rect):
-                god.main_menu_scene.on_new_collide()
-        else:
-            ...
+        self.scene_collisions()
 
         if self.jumping:
             if self.running:
@@ -126,6 +141,29 @@ class MainMenuPlayer:
                     self.frame_index = 0
                 self.texture = self.frames[self.frame_index]
                 self.frame_kind = frame_kind
+
+    def scene_collisions(self):
+        self.hovering_new = False
+        self.hovering_world_id = None
+        if god.main_menu_scene.mode == constants.MAIN_MENU_TITLE:
+            if self.hitbox.colliderect(god.main_menu_scene.play_text_rect):
+                god.main_menu_scene.on_play_collide()
+        elif god.main_menu_scene.mode == constants.MAIN_MENU_PLAY:
+            hitbox = self.hitbox
+
+            if hitbox.colliderect(god.main_menu_scene.back_text_rect):
+                god.main_menu_scene.on_back_collide()
+            elif hitbox.colliderect(god.main_menu_scene.new_text_rect):
+                god.main_menu_scene.on_new_collide()
+            elif hitbox.colliderect(god.main_menu_scene.localhost_text_rect):
+                god.main_menu_scene.on_localhost_collide()
+
+            if hitbox.colliderect(god.main_menu_scene.new_hover_rect):
+                self.hovering_new = True
+            for world_id, data in god.main_menu_scene.planets_data.items():
+                if hitbox.colliderect(data["hover_rect"]):
+                    self.hovering_world_id = world_id
+                    break
 
     def collisions_circles(
         self,

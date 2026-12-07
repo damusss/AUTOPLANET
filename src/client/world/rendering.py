@@ -49,6 +49,13 @@ class WorldRendering:
                 target=True,
             )
             self.star_intermediate_texture.blend_mode = pygame.BLENDMODE_BLEND
+            
+    def close_debug_layers(self):
+        self.energy_debug = False
+        self.trajectory_debug = False
+        self.computer_debug = False
+        self.potential_debug = False
+        self.sanitizer_debug = False
 
     def refresh_light_textures(self):
         self.lit_texture_layer = Texture(

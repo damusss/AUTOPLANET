@@ -19,6 +19,7 @@ class Windowing:
         self.window = pygame.Window("Client", size, resizable=True)
         self.renderer = Renderer(self.window, accelerated=True)
         self.renderer.draw_blend_mode = pygame.BLENDMODE_BLEND
+        self.quit_requested = False
 
     @property
     def size(self):
@@ -45,6 +46,8 @@ class Windowing:
         self.window.title = title
 
     def frame(self):
+        if self.quit_requested:
+            return
         self.renderer.present()
         self.renderer.draw_color = "#000000"
         self.renderer.clear()
@@ -52,7 +55,9 @@ class Windowing:
 
     def event(self, e: pygame.Event):
         if e.type == pygame.WINDOWCLOSE and e.window is self.window:
-            god.client.state.on_quit()
+            if god.client.state is god.world:
+                god.world.on_quit()
+            god.main_menu.on_quit()
             self.window.destroy()
             pygame.quit()
             return "abort"
@@ -60,3 +65,7 @@ class Windowing:
 
     def quit(self):
         pygame.event.post(pygame.Event(pygame.WINDOWCLOSE, window=self.window))
+        self.quit_requested = True
+        self.renderer.draw_color = "black"
+        self.renderer.clear()
+        self.renderer.present()

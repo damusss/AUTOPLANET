@@ -44,7 +44,7 @@ class CommonInventory:
                 count += slot.amount
         return count
 
-    def remove(self, item: ItemOD, amount):
+    def remove(self, item: ItemOD, amount: int) -> int:
         to_remove = amount
         for slot in self.slots:
             if slot.item == item:
@@ -58,7 +58,7 @@ class CommonInventory:
                     break
         return to_remove
 
-    def add(self, item: ItemOD, amount, ignore_filters=False) -> int:
+    def add(self, item: ItemOD, amount: int, ignore_filters=False) -> int:
         to_add = amount
         for slot in self.slots:
             if slot.item == item and not slot.empty:

@@ -6,7 +6,6 @@ import pygame
 from src import shared
 from src import constants
 from src.server import god
-from src.server import terrain
 from src.object_data import ItemOD, TileOD
 from src.server.pet import Pet
 from src.server.drop import Drop
@@ -21,7 +20,7 @@ class Player:
     def __init__(self, client):
         self.client: ClientInterface = client
         self.vel = pygame.Vector2()
-        self.pos = pygame.Vector2(0, terrain.get_surface_height(0) - 1)
+        self.pos = pygame.Vector2(0, god.world.terrain.get_surface_height(0) - 1)
         self.input_dir = pygame.Vector2()
         self.health = constants.PLAYER_MAX_HEALTH
         self.energy = constants.PLAYER_MAX_ENERGY
@@ -43,7 +42,8 @@ class Player:
         self.last_regen = 0
         self.fall_vel = 0
         self.pos_when_terminal_vel = None
-        self.admin_status = constants.FULL_ADMIN  # manage this
+        self.tier = constants.TIER_PLAYER
+        # self.admin_status = constants.FULL_ADMIN  # manage this
 
         self.stats_dirty = True
         self.client_frame_kind = constants.PLAYER_IDLE
@@ -90,14 +90,21 @@ class Player:
             return constants.RAYCASTFLAG_ALL_INFO
         return constants.RAYCASTFLAG_INFO
 
-    def modify_health(self, damage):
+    def make_owner(self):
+        self.tier = constants.TIER_OWNER
+        # self.admin_status = constants.OWNER_ADMIN
+
+    def set_health(self, amount):
         self.health = pygame.math.clamp(
-            self.health - damage,
+            amount,
             0,
             constants.PLAYER_MAX_HEALTH,
         )
         self.stats_dirty = True
         self.last_regen = god.world.get_ticks()
+
+    def modify_health(self, damage):
+        self.set_health(self.health - damage)
 
     def add_to_craft_queue(self, item, amount, phantom):
         for craft_item in self.craft_queue:
@@ -459,3 +466,13 @@ class Player:
             hotbar=self.hotbar,
         )
         self.inventory.dirty = False
+
+    def get_raycast_data(self):
+        return [
+            self.client.id,
+            self.name,
+            self.tier,
+            self.health,
+            self.client_frame_kind,
+            self.client_frame_index,
+        ]

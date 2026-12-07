@@ -1,0 +1,7 @@
+{
+    "display_name": "help",
+    "description": "Get a list of available commands or details about a command/player tags.",
+    "category": "public",
+    "required_args": [],
+    "optional_args": ["The name of a command or '@' for help with player tags."]
+}

@@ -1,0 +1,10 @@
+{
+    "display_name": "remove",
+    "description": "Remove items from a player's inventory.",
+    "category": "intrusive",
+    "required_args": [
+        "A player tag (/help @).",
+        "The item's name (either the name ID or the display name sorrounded by quotes \"\". Use underscores in place of spaces)."
+    ],
+    "optional_args": ["The amount of items (1 by default)."]
+}

@@ -7,7 +7,7 @@ from src import shared
 from src import constants
 from src.client import god
 from src.object_data import ItemOD, TileOD, BuildingOD, ResearchNodeOD
-from src.client.world.ui.panel import render_panel_bg
+from src.client.panel import render_panel_bg
 
 if typing.TYPE_CHECKING:
     from src.client.world.ui.screen_ui import UIRaycastHit
@@ -68,6 +68,7 @@ class RaycastInfoUI:
                 bottom = self.render_drops(bottom, raycast, col_w, cs, b, b2)
             bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
         elif raycast.type == constants.RAYCAST_PLAYER:
+            bottom = self.render_tier(bottom, raycast, col_w, cs, b, b2)
             bottom = self.render_health(bottom, raycast, col_w, cs, b, b2)
             bottom = self.render_object_pos(bottom, raycast, col_w, cs, b, b2)
             bottom = self.render_client_id(bottom, raycast, col_w, cs, b, b2)
@@ -726,9 +727,7 @@ class RaycastInfoUI:
             else:
                 text = "No energy"
                 col = constants.RED_BAD
-            energy_tex, energy_rect = god.font.get_texture_and_rect(
-                text, col, text_h
-            )
+            energy_tex, energy_rect = god.font.get_texture_and_rect(text, col, text_h)
             to_draw.append((energy_tex, energy_rect.move_to(midtop=box.midbottom)))
             box.h += energy_rect.h + bb
         render_panel_bg(box, cs)
@@ -756,7 +755,7 @@ class RaycastInfoUI:
         text_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         icon_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
         health_tex, health_rect = god.font.get_texture_and_rect(
-            f"{int(raycast.data[2])}/{constants.PLAYER_MAX_HEALTH}", "white", text_h
+            f"{int(raycast.data[3])}/{constants.PLAYER_MAX_HEALTH}", "white", text_h
         )
         box = pygame.Rect(
             god.windowing.width - bb - col_w,
@@ -775,6 +774,23 @@ class RaycastInfoUI:
                 midright=(box.centerx + line_w / 2, box.centery)
             ),
         )
+        return box.bottom
+
+    def render_tier(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
+        content_w = col_w - b * 2
+        text_h = content_w * constants.UI_RAYCAST_INFO_SUBTITLE_H_MULT
+        color = constants.PLAYER_TIER_COLORS[raycast.data[2]]
+        text_tex, text_rect = god.font.get_texture_and_rect(
+            constants.PLAYER_TIER_NAMES[raycast.data[2]], color, text_h
+        )
+        box = pygame.Rect(
+            god.windowing.width - bb - col_w,
+            top + bb,
+            col_w,
+            bb + text_h + bb,
+        )
+        render_panel_bg(box, cs)
+        text_tex.draw(None, text_rect.move_to(center=box.center))
         return box.bottom
 
     def render_client_id(self, top, raycast: shared.RaycastHit, col_w, cs, bb, b):
@@ -942,8 +958,8 @@ class RaycastInfoUI:
         elif raycast.type == constants.RAYCAST_VEGETATION:
             object_tex = god.assets.vegetation_texs[raycast.object_data.name_id]
         elif raycast.type == constants.RAYCAST_PLAYER:
-            frames = god.assets.player_texs[raycast.data[3]]
-            object_tex = frames[int(raycast.data[4]) % len(frames)]
+            frames = god.assets.player_texs[raycast.data[4]]
+            object_tex = frames[int(raycast.data[5]) % len(frames)]
         image_rect = pygame.Rect(
             box.x + b + (content_w / 2 - image_w / 2),
             title_rect.bottom + b,

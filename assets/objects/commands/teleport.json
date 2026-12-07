@@ -1,7 +1,9 @@
 {
     "display_name": "teleport",
     "description": "Teleport a player to a specific coordinate.",
-    "admin": true,
-    "required_args": ["The player tag or @self", "The X coordinate", "The Y coordinate"],
-    "optional_args": []
+    "category": "intrusive",
+    "required_args": [
+        "The player tag (/help @) that will be moved", "The X coordinate or a player tag (/help @) as destination."
+    ],
+    "optional_args": ["The Y coordinate when the X coordinate is specified."]
 }

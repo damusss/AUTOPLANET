@@ -1,5 +1,6 @@
 import math
 import random
+import secrets
 
 import pygame
 
@@ -222,11 +223,19 @@ class CraftAvailabilityStatus:
 
 
 class ChatMessage:
-    def __init__(self, sender_id: int, sender_name: str, message: str, kind: str):
+    def __init__(
+        self,
+        sender_id: int,
+        sender_name: str,
+        message: str,
+        kind: str,
+        private: bool = False,
+    ):
         self.sender_id = sender_id
         self.sender_name = sender_name
         self.message = message
         self.kind = kind
+        self.private = private and self.kind == constants.CHAT_MESSAGE_USER
 
     def embellish(self, self_name, other_names):
         self.prefix = f"{self.sender_name}> "
@@ -246,9 +255,27 @@ class ChatMessage:
             self.colors[i] = sender_color
         for i in range(len(self.sender_name), len(self.sender_name) + 2):
             self.colors[i] = constants.CHAT_PREFIX_DIVIDER_COLOR
+        if self.is_easter_egg_response:
+            for i in range(len(self.prefix), len(self.prefixed_message)):
+                self.colors[i] = constants.CHAT_EASTER_EGG_RESPONSE_COLOR
+            return
+        elif self.is_easter_egg_trigger:
+            start = len(self.prefix)
+            for i in range(start, start + 5):
+                self.colors[i] = constants.CHAT_EASTER_EGG_FUNCTION_COLOR
+            for i in range(start + 6, start + 6 + 15):
+                self.colors[i] = constants.CHAT_EASTER_EGG_STRING_COLOR
+            for i in (start + 5, start + 6 + 15):
+                self.colors[i] = constants.CHAT_EASTER_EGG_PAREN_COLOR
+            return
         for i in range(len(self.prefix), len(self.prefixed_message)):
             self.colors[i] = base_color
-        if is_command:
+        if self.private:
+            for i in range(
+                len(self.prefix), len(self.prefix) + len(constants.CHAT_PRIVATE_PREFIX)
+            ):
+                self.colors[i] = constants.CHAT_PRIVATE_COLOR
+        elif is_command:
             command, *_ = self.message.split(" ", 1)
             command_color = constants.CHAT_COMMAND_COLOR
             if not CommandOD.exists(command[1:]):
@@ -257,7 +284,13 @@ class ChatMessage:
                 ]
             for i in range(len(self.prefix), len(self.prefix) + len(command)):
                 self.colors[i] = command_color
-        for name in other_names + [self_name, constants.SELF_TAG]:
+        if self.is_server and self.kind != constants.CHAT_MESSAGE_ANNOUNCEMENT:
+            return
+        if len(other_names) == 1:
+            special_names = [self_name, constants.SELF_TAG, constants.OTHER_TAG]
+        else:
+            special_names = [self_name, constants.SELF_TAG]
+        for name in other_names + special_names:
             sections = self.message.split(name)
             if len(sections) > 1:
                 i = len(self.prefix)
@@ -268,8 +301,18 @@ class ChatMessage:
                     if section.endswith("@"):
                         tag_starts.append(i + len(section) - 1)
                     i += len(section) + len(name)
-                if name in {self_name, constants.SELF_TAG}:
+                if name == self_name:
                     tag_color = constants.CHAT_SELF_COLOR
+                elif name == constants.SELF_TAG:
+                    if self.sender_name == self_name:
+                        tag_color = constants.CHAT_SELF_COLOR
+                    else:
+                        tag_color = constants.CHAT_OTHER_PLAYER_COLOR
+                elif name == constants.OTHER_TAG:
+                    if self.sender_name == self_name:
+                        tag_color = constants.CHAT_OTHER_PLAYER_COLOR
+                    else:
+                        tag_color = constants.CHAT_SELF_COLOR
                 else:
                     tag_color = constants.CHAT_OTHER_PLAYER_COLOR
                 for start in tag_starts:
@@ -284,18 +327,40 @@ class ChatMessage:
     def is_server(self):
         return self.sender_id == -1
 
+    @property
+    def is_secret(self):
+        return self.kind == constants.CHAT_MESSAGE_USER and self.message.startswith(
+            "/tell"
+        )
+
+    @property
+    def is_easter_egg_trigger(self):
+        return (
+            self.kind == constants.CHAT_MESSAGE_USER
+            and self.message == constants.CHAT_EASTER_EGG_TRIGGER
+        )
+
+    @property
+    def is_easter_egg_response(self):
+        return self.is_server and self.message == constants.CHAT_EASTER_EGG_RESPONSE
+
     def get_client_data(self):
         return {
             "sender_id": self.sender_id,
             "sender_name": self.sender_name,
             "message": self.message,
             "kind": self.kind,
+            "private": self.private,
         }
 
     @classmethod
     def from_client_data(cls, data):
         return ChatMessage(
-            data["sender_id"], data["sender_name"], data["message"], data["kind"]
+            data["sender_id"],
+            data["sender_name"],
+            data["message"],
+            data["kind"],
+            data["private"],
         )
 
 
@@ -446,6 +511,10 @@ def eval_delta(time):
     return time_get_ticks() - time
 
 
+def eval_absolute_delta(time):
+    return pygame.time.get_ticks() - time
+
+
 def get_building_id():
     return "".join(
         [
@@ -486,12 +555,24 @@ def round_vec(vec) -> tuple[float, float]:
     )
 
 
-def get_random_seed():
-    return random.randint(0, int(10e6))
+def get_random_master_seed():
+    return secrets.randbits(constants.SEED_BITS)
 
 
-def get_random_2d_seed():
-    return get_random_seed(), get_random_seed()
+def validate_seed(seed_text: str):
+    seed_text = seed_text.strip().lower()
+    if seed_text == "random":
+        return None, None
+    if not seed_text:
+        return None, "Seed must not be empty"
+    if seed_text.startswith("-"):
+        return None, "Seed must be positive"
+    if not (seed_text.isascii() and seed_text.isdigit()):
+        return None, "Invalid seed"
+    seed = int(seed_text)
+    if seed > constants.UINT64_MAX:
+        return None, f"Seed too large, must be <= 2^{constants.SEED_BITS}"
+    return seed, None
 
 
 def log(*args, **kwargs):

@@ -1,0 +1,7 @@
+{
+    "display_name": "unmute",
+    "description": "Unmutes a muted player immediately.",
+    "category": "governance",
+    "required_args": ["A player tag (/help @)."],
+    "optional_args": []
+}

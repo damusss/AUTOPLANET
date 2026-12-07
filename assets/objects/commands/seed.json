@@ -1,7 +1,7 @@
 {
     "display_name": "seed",
     "description": "Get the current seed configuration of the world.",
-    "admin": false,
+    "category": "public",
     "required_args": [],
-    "optional_args": []
+    "optional_args": ["The feature to query instead of the master seed."]
 }

@@ -1,0 +1,11 @@
+{
+    "display_name": "demote",
+    "description": "Lowers a player's tier and priviledges.",
+    "category": "governance",
+    "required_args": [
+        "A player tag (/help @)."
+    ],
+    "optional_args": [
+        "A tier lower than yours and theirs between player, elevated/elevated-player/elevated_player, mod/moderator, admin/administrator (1 tier lower by default)."
+    ]
+}

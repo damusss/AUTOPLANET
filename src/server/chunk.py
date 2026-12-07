@@ -6,7 +6,6 @@ import pygame
 from src import shared
 from src import constants
 from src.server import god
-from src.server import terrain
 from src.object_data import Star, Dust, BigStar, BlackHole, VegetationOD
 from src.server.drop import Drop
 from src.server.energy import EnergyProvider
@@ -73,6 +72,7 @@ class Chunk:
             self.generate_big_star()
 
     def generate_tiles(self):
+        terrain = god.world.terrain
         left = terrain.get_surface_height(-1 + self.world_topleft.x)
         current = terrain.get_surface_height(0 + self.world_topleft.x)
         right = terrain.get_surface_height(1 + self.world_topleft.x)

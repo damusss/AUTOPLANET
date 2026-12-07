@@ -1,4 +1,8 @@
 import os
+import sys
+import hmac
+import hashlib
+import secrets
 import subprocess
 from queue import Queue
 
@@ -24,6 +28,17 @@ class Client:
         god.client = self
         object_data.load_all("assets/objects")
         self.abort = False
+        self.mailbox = Queue()
+        self.id = -1
+        self.personal_id = "PERSONAL1" # temp
+        self.owner_secret_key = secrets.token_hex(constants.AUTH_NONCE_BYTELEN)
+        self.name = f"local_{os.getpid()}"
+        self.muted = False
+        self.mute_time = None
+        self.unmute_after = None
+        self.connection = SocketConnection(self)
+        self.offline_localhost_server_process = None
+        self.last_mail = None
         self.windowing = Windowing()
         world_renderering = WorldRendering()
         self.assets = Assets()
@@ -31,40 +46,44 @@ class Client:
         self.world = WorldState(world_renderering)
         self.main_menu = MainMenuState()
         self.input = Input()
-        self.mailbox = Queue()
-        self.id = -1
-        self.name = f"local_{os.getpid()}"
-        self.connection = SocketConnection(self)
-        self.offline_localhost_server_process = None
-        self.last_mail = None
+        self.joining_world_id = None
         self.enter_state(self.main_menu)
 
     def mail(self, type_, **data):
         self.connection.mail(type_, data)
 
-    def enter_state(self, state: WorldState | MainMenuState):
+    def enter_state(self, state: WorldState | MainMenuState, *args, **kwargs):
         self.state = state
-        self.state.on_enter()
+        self.state.on_enter(*args, **kwargs)
 
     def handle_mail(self, mail: shared.Mail):
         self.last_mail = god.world.get_ticks()
         if mail.compare(constants.MAIL_CONNECTION_ACCEPTED):
             self.connection.connection_accepted(mail)
-            self.enter_state(self.world)
-            shared.log(
-                f"[C:{self.id}] Connected to server 'local' (client name={self.name})"
-            )
+            self.mail(constants.MAIL_CONNECT_INFO, name=self.name, personal_id=self.personal_id)
+        elif mail.compare(constants.MAIL_CONNECTION_CONFIRMED):
+            self.enter_state(self.world, self.joining_world_id)
             for player in mail.other_players:
                 self.world.other_player_connect(player[0], player[1], player[2])
+            auth_nonce: str | None = mail.auth_nonce
+            if auth_nonce is not None:
+                digest = hmac.new(
+                    key=self.owner_secret_key.encode("utf-8"),
+                    msg=auth_nonce.encode("utf-8"),
+                    digestmod=hashlib.sha256,
+                ).hexdigest()
+                self.mail(constants.MAIL_AUTH_RESPONSE, digest=digest)
+        elif mail.compare(constants.MAIL_CONNECTION_REJECTED):
+            print(mail.reason)
+            self.offline_localhost_server_process = None
+            self.connection.disconnect()
+            self.enter_state(self.main_menu, True)
         elif mail.compare(constants.MAIL_FORCE_DISCONNECT):
             self.connection.force_disconnected()
-            self.enter_state(self.main_menu)
-            shared.log(
-                f"[C:/{self.id}] Kicked from server 'local' (client name={self.name})"
-            )
-        elif mail.compare(constants.MAIL_CONFIRM_NAME):
-            if self.name != mail.name:
-                self.name = mail.name
+            if self.state is self.world:
+                self.world.on_quit()
+                self.enter_state(self.main_menu, was_playing=True)
+            self.offline_localhost_server_process = None
         elif mail.compare(constants.MAIL_PLAYER_PHYSICS):
             self.world.player.update_physics(
                 mail.mailarg(constants.MAILARG_POS),
@@ -121,11 +140,9 @@ class Client:
         elif mail.compare(constants.MAIL_CHUNK_UNLOAD):
             self.world.unload_chunks(mail.chunk_keys)
         elif mail.compare(constants.MAIL_OTHER_PLAYER_CONNECT):
-            self.world.other_player_connect(mail.player_id, mail.pos)
+            self.world.other_player_connect(mail.player_id, mail.pos, mail.name)
         elif mail.compare(constants.MAIL_OTHER_PLAYER_DISCONNECT):
             self.world.other_player_disconnect(mail.player_id)
-        elif mail.compare(constants.MAIL_OTHER_PLAYER_NAME):
-            self.world.other_player_name(mail.player_id, mail.name)
         elif mail.compare(constants.MAIL_BREAK_START):
             time = mail.time
             if time == "now":
@@ -181,31 +198,66 @@ class Client:
             )
             self.world.chat_messages.append(message)
             self.world.recent_chat_messages.append((message, self.world.get_ticks()))
+        elif mail.compare(constants.MAIL_MUTED_STATUS):
+            self.muted = mail.muted
+            self.mute_time = (
+                shared.eval_absolute_delta(mail.mute_time)
+                if mail.mute_time is not None
+                else None
+            )
+            self.unmute_after = (
+                mail.unmute_after_s * 1000 if mail.unmute_after_s is not None else None
+            )
 
     def disconnect(self):
+        self.joining_world_id = None
         self.mailbox.queue.clear()
         self.last_mail = None
-        self.connection.mail_disconnect()
-        self.enter_state(self.main_menu)
+        if self.offline_localhost_server_process is not None:
+            self.mail(constants.MAIL_ABORT)
+            self.offline_localhost_server_process = None
+            self.main_menu.localhost_listener_available = False
+        else:
+            self.connection.mail_disconnect()
+        self.enter_state(self.main_menu, was_playing=True)
 
     def quit(self):
         self.abort = True
         self.disconnect()
-        if not constants.MULTIPLAYER:
-            self.connection.mail(constants.MAIL_ABORT, {})
-        shared.log(
-            f"[C:/{self.id}] Disconnected from server 'local' (client name={self.name})"
-        )
+
+    def singleplayer_localhost_launch_process(self, world_id):
+        if self.offline_localhost_server_process is None:
+            self.joining_world_id = world_id
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "main_server.py",
+                    "-client_PID",
+                    str(os.getpid()),
+                    "-world_id",
+                    world_id,
+                ],
+                stdin=subprocess.PIPE,
+                text=True,
+            )
+            process.stdin.write(self.owner_secret_key + "\n")
+            process.stdin.flush()
+            process.stdin.close()
+            self.offline_localhost_server_process = process
+
+    def localhost_connect(self):
+        if not self.connection.connected:
+            self.connection.mail_connect()
 
     def frame(self):
         if (
-            self.last_mail is not None
+            self.connection.connected
+            and self.last_mail is not None
             and god.world.get_ticks() - self.last_mail
             >= constants.CLIENT_TIMEOUT * 1000
         ):
             shared.log(f"[C:{self.id}] Server timeout, disconnecting")
             self.disconnect()
-            return
 
         self.windowing.frame()
         for event in pygame.event.get():
@@ -217,21 +269,7 @@ class Client:
             self.input.event(event)
             self.state.event(event)
 
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_m:  # temp
-                if (
-                    not constants.MULTIPLAYER
-                    and self.offline_localhost_server_process is None
-                ):
-                    self.offline_localhost_server_process = subprocess.Popen(
-                        f"python main_server.py -client_PID {os.getpid()}"
-                    )
-                if not self.connection.connected:
-                    self.connection.mail_connect()
-                    shared.log(
-                        f"[C:{self.name}] Sent connection request to server 'local'"
-                    )
-
-            elif event.type == pygame.WINDOWRESIZED:
+            if event.type == pygame.WINDOWRESIZED:
                 self.state.window_resized()
 
         while self.mailbox.qsize() > 0:

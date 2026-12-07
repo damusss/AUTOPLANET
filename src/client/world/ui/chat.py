@@ -3,7 +3,7 @@ import pygame
 from src import shared
 from src import constants
 from src.client import god
-from src.client.world.ui.panel import render_panel
+from src.client.panel import render_panel
 
 
 class ChatUI:
@@ -25,11 +25,11 @@ class ChatUI:
             cw = god.font.get_char_width(char, text_h)
             if cur_x + cw >= wraplength:
                 lines.append(line)
-                line = [(char, cw)]
+                line = [(char, cw, i)]
                 cur_x = cw
                 cur_y += text_h
             else:
-                line.append((char, cw))
+                line.append((char, cw, i))
                 cur_x += cw
         if len(line) > 0:
             lines.append(line)
@@ -84,41 +84,64 @@ class ChatUI:
             if older <= 0:
                 older = None
 
-            red_after = None
-            prefix = "> "
-            text = f"{prefix}{god.world_input.chat_buffer}"
-            if len(god.world_input.chat_buffer) >= constants.CHAT_MESSAGE_MAX_LENGTH:
-                red_after = len(god.world_input.chat_buffer)+1
-                text += f" (maximum message length is {constants.CHAT_MESSAGE_MAX_LENGTH} characters)"
-            lines = self.get_lines(text, text_h, wraplength)
-            chat_cursor = god.world_input.chat_cursor + len(prefix)
-            cursor_pos = None
-            i = len(text)-1
-            for line in reversed(lines):
-                height += text_h
-                cursor -= text_h
-                x = text_left
-                i -= len(line)-1
-                for char, cw in line:
-                    tex, rect = god.font.get_texture_and_rect(char, "white", text_h)
-                    rect = rect.move_to(topleft=(x, cursor))
-                    color = "white"
-                    if red_after is not None and i > red_after:
-                        color = constants.RED_BAD
-                    to_draw.append((tex, color, rect))
-                    x += cw
-                    i += 1
-                    if i == chat_cursor:
-                        cursor_pos = (rect.x + cw, cursor)
-                i -= len(line)+1
-            if god.world_input.chat_cursor_visible:
-                to_draw.append(
-                    (
-                        god.assets.white_tex,
-                        "white",
-                        pygame.Rect(cursor_pos[0], cursor_pos[1], 2, text_h),
+            if god.client.muted:
+                if (
+                    god.client.mute_time is not None
+                    and god.client.unmute_after is not None
+                ):
+                    elapsed = pygame.time.get_ticks() - god.client.mute_time
+                    time_left = int((god.client.unmute_after - elapsed) / 1000) + 1
+                    mute_info = (
+                        f"You are currently muted. Timeout ends in {time_left} seconds."
                     )
-                )
+                else:
+                    mute_info = "You are currently muted indefinitely."
+                lines = self.get_lines(mute_info, text_h, wraplength)
+                color = constants.RED_BAD
+                for line in reversed(lines):
+                    height += text_h
+                    cursor -= text_h
+                    x = text_left
+                    for char, cw, i in line:
+                        tex, rect = god.font.get_texture_and_rect(char, "white", text_h)
+                        to_draw.append((tex, color, rect.move_to(topleft=(x, cursor))))
+                        x += cw
+            else:
+                red_after = None
+                prefix = "> "
+                text = f"{prefix}{god.world_input.chat_buffer}"
+                if (
+                    len(god.world_input.chat_buffer)
+                    >= constants.CHAT_MESSAGE_MAX_LENGTH
+                ):
+                    red_after = len(god.world_input.chat_buffer) + 1
+                    text += f" (maximum message length is {constants.CHAT_MESSAGE_MAX_LENGTH} characters)"
+                lines = self.get_lines(text, text_h, wraplength)
+                chat_cursor = god.world_input.chat_cursor + len(prefix)
+                cursor_pos = None
+                for line in reversed(lines):
+                    height += text_h
+                    cursor -= text_h
+                    x = text_left
+                    for char, cw, i in line:
+                        tex, rect = god.font.get_texture_and_rect(char, "white", text_h)
+                        rect = rect.move_to(topleft=(x, cursor))
+                        color = "white"
+                        if red_after is not None and i > red_after:
+                            color = constants.RED_BAD
+                        to_draw.append((tex, color, rect))
+                        x += cw
+                        if i + 1 == chat_cursor:
+                            cursor_pos = (rect.x + cw, cursor)
+                if god.world_input.chat_cursor_visible:
+                    to_draw.append(
+                        (
+                            god.assets.white_tex,
+                            "white",
+                            pygame.Rect(cursor_pos[0], cursor_pos[1], 2, text_h),
+                        )
+                    )
+
             space_mult = 1
             if len(messages) > 0:
                 space_mult = 2
@@ -153,19 +176,15 @@ class ChatUI:
 
         for message in reversed(messages):
             lines = self.get_lines(message.prefixed_message, text_h, wraplength)
-            i = len(message.prefixed_message)-1
             for line in reversed(lines):
-                i -= len(line)-1
                 height += text_h
                 cursor -= text_h
                 x = text_left
-                for char, cw in line:
+                for char, cw, i in line:
                     color = message.colors[i]
                     tex, rect = god.font.get_texture_and_rect(char, "white", text_h)
                     to_draw.append((tex, color, rect.move_to(topleft=(x, cursor))))
                     x += cw
-                    i += 1
-                i -= len(line)+1
             cursor -= space
             height += space
 

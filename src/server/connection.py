@@ -32,7 +32,7 @@ class SocketClientConnection(ClientConnection):
         sock = json.dumps(sock, separators=constants.JSON_SEPS) + "\n"
         try:
             self.socket.sendall(sock.encode("utf-8"))
-        except ConnectionResetError:
+        except ConnectionResetError, ConnectionAbortedError:
             self.server.connection.recv_error(self.client_id, "failed to send mail")
 
 
@@ -99,9 +99,7 @@ class SocketServerConnection(ServerConnection):
             connection.recv_buffer.extend(data_chunk)
 
             messages_processed = 0
-            while (
-                messages_processed < constants.CLIENT_MAX_MESSAGES_PER_FRAME
-            ):
+            while messages_processed < constants.CLIENT_MAX_MESSAGES_PER_FRAME:
                 newline_idx = connection.recv_buffer.find(b"\n")
                 if newline_idx == -1:
                     break
